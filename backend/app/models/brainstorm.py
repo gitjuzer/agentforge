@@ -1,0 +1,62 @@
+"""Brainstorming session and idea models."""
+
+import enum
+from datetime import datetime, timezone
+from typing import Optional
+from uuid import uuid4
+
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.database import Base
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class SessionStatus(str, enum.Enum):
+    ACTIVE = "active"
+    PAUSED = "paused"
+    COMPLETED = "completed"
+
+
+class IdeaSource(str, enum.Enum):
+    HUMAN = "human"
+    OPUS = "opus"
+    SONNET = "sonnet"
+    HAIKU = "haiku"
+
+
+class BrainstormSession(Base):
+    __tablename__ = "brainstorm_sessions"
+
+    id: Mapped[str] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    topic: Mapped[str] = mapped_column(Text, nullable=False)
+    context: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[SessionStatus] = mapped_column(default=SessionStatus.ACTIVE, nullable=False)
+    size: Mapped[str] = mapped_column(String(20), default="medium", nullable=False)  # small/medium/large
+    max_rounds: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    current_round: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+    ideas: Mapped[list["BrainstormIdea"]] = relationship(back_populates="session", cascade="all, delete-orphan")
+
+
+class BrainstormIdea(Base):
+    __tablename__ = "brainstorm_ideas"
+
+    id: Mapped[str] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    session_id: Mapped[str] = mapped_column(Uuid, ForeignKey("brainstorm_sessions.id"), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[IdeaSource] = mapped_column(nullable=False)
+    round_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # Relevance/quality score
+    parent_idea_id: Mapped[Optional[str]] = mapped_column(Uuid, ForeignKey("brainstorm_ideas.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    session: Mapped["BrainstormSession"] = relationship(back_populates="ideas")
+    parent: Mapped[Optional["BrainstormIdea"]] = relationship(remote_side="BrainstormIdea.id")

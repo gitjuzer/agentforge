@@ -1,0 +1,590 @@
+/**
+ * API Client Service for AgentForge
+ * Provides typed async functions for all backend interactions
+ */
+
+const API_BASE = '/api';
+
+function getAuthHeaders(): Record<string, string> {
+  const token = localStorage.getItem('agentforge-auth-token');
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+/**
+ * Custom error class for API errors
+ */
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public statusText: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+/**
+ * Generic GET request
+ */
+export async function get<T>(path: string): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'GET',
+    headers: getAuthHeaders(),
+  });
+
+  if (response.status === 401) {
+    localStorage.removeItem('agentforge-auth-token');
+    window.location.href = '/login';
+    throw new ApiError(401, 'Unauthorized', 'Session expired');
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      response.statusText,
+      `GET ${path} failed: ${response.statusText}`,
+    );
+  }
+
+  return response.json();
+}
+
+/**
+ * Generic POST request
+ */
+export async function post<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  if (response.status === 401 && !path.startsWith('/auth/')) {
+    localStorage.removeItem('agentforge-auth-token');
+    window.location.href = '/login';
+    throw new ApiError(401, 'Unauthorized', 'Session expired');
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      response.statusText,
+      `POST ${path} failed: ${response.statusText}`,
+    );
+  }
+
+  return response.json();
+}
+
+/**
+ * Generic PATCH request
+ */
+export async function patch<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  if (response.status === 401) {
+    localStorage.removeItem('agentforge-auth-token');
+    window.location.href = '/login';
+    throw new ApiError(401, 'Unauthorized', 'Session expired');
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      response.statusText,
+      `PATCH ${path} failed: ${response.statusText}`,
+    );
+  }
+
+  return response.json();
+}
+
+/**
+ * Generic DELETE request
+ */
+export async function del(path: string): Promise<void> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+  });
+
+  if (response.status === 401) {
+    localStorage.removeItem('agentforge-auth-token');
+    window.location.href = '/login';
+    throw new ApiError(401, 'Unauthorized', 'Session expired');
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      response.statusText,
+      `DELETE ${path} failed: ${response.statusText}`,
+    );
+  }
+}
+
+/**
+ * Task Management APIs
+ */
+
+export interface TaskFilters {
+  sprintId?: string;
+  status?: string;
+  assignee?: string;
+  priority?: string;
+}
+
+export interface TaskData {
+  title: string;
+  description?: string;
+  sprintId?: string;
+  status?: string;
+  priority?: string;
+  storyPoints?: number;
+  assignee?: string;
+}
+
+export interface Task extends TaskData {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Backend returns snake_case; map to camelCase
+interface BackendTask {
+  id: string;
+  title: string;
+  description?: string;
+  status?: string;
+  priority?: string;
+  story_points?: number;
+  sprint_id?: string;
+  assignee?: string;
+  model_used?: string;
+  parent_id?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+function mapTask(t: BackendTask): Task {
+  return {
+    id: t.id,
+    title: t.title,
+    description: t.description,
+    status: t.status,
+    priority: t.priority,
+    storyPoints: t.story_points,
+    sprintId: t.sprint_id,
+    assignee: t.assignee,
+    createdAt: t.created_at,
+    updatedAt: t.updated_at,
+  };
+}
+
+// Backend sends snake_case; convert outgoing camelCase to snake_case
+function toBackendTask(data: Partial<TaskData>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (data.title !== undefined) out.title = data.title;
+  if (data.description !== undefined) out.description = data.description;
+  if (data.status !== undefined) out.status = data.status;
+  if (data.priority !== undefined) out.priority = data.priority;
+  if (data.storyPoints !== undefined) out.story_points = data.storyPoints;
+  if (data.sprintId !== undefined) out.sprint_id = data.sprintId;
+  if (data.assignee !== undefined) out.assignee = data.assignee;
+  return out;
+}
+
+export async function fetchTasks(filters?: TaskFilters): Promise<Task[]> {
+  const params = new URLSearchParams();
+  if (filters) {
+    if (filters.status) params.append('status', filters.status);
+    if (filters.assignee) params.append('assignee', filters.assignee);
+    if (filters.sprintId) params.append('sprint_id', filters.sprintId);
+  }
+  const query = params.toString() ? `?${params.toString()}` : '';
+  // Backend returns { items: [...], total, page, page_size }
+  const resp = await get<{ items: BackendTask[]; total: number }>(`/tasks/${query}`);
+  return resp.items.map(mapTask);
+}
+
+export async function createTask(data: TaskData): Promise<Task> {
+  const raw = await post<BackendTask>('/tasks/', toBackendTask(data));
+  return mapTask(raw);
+}
+
+export async function updateTask(id: string, data: Partial<TaskData>): Promise<Task> {
+  const raw = await patch<BackendTask>(`/tasks/${id}`, toBackendTask(data));
+  return mapTask(raw);
+}
+
+export async function deleteTask(id: string): Promise<void> {
+  return del(`/tasks/${id}`);
+}
+
+/**
+ * Sprint Management APIs
+ */
+
+export interface SprintData {
+  name: string;
+  description?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface Sprint {
+  id: string;
+  name: string;
+  goal?: string;
+  status: string;
+  startDate: string;
+  endDate: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface BackendSprint {
+  id: string;
+  name: string;
+  goal?: string;
+  status: string;
+  start_date?: string;
+  end_date?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface SprintListResponse {
+  items: BackendSprint[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+function mapSprint(s: BackendSprint): Sprint {
+  return {
+    id: s.id,
+    name: s.name,
+    goal: s.goal,
+    status: s.status,
+    startDate: s.start_date ?? '',
+    endDate: s.end_date ?? '',
+    createdAt: s.created_at,
+    updatedAt: s.updated_at,
+  };
+}
+
+export async function fetchSprints(): Promise<Sprint[]> {
+  const resp = await get<SprintListResponse>('/sprints/');
+  return resp.items.map(mapSprint);
+}
+
+export async function createSprint(data: SprintData): Promise<Sprint> {
+  return post<Sprint>('/sprints', data);
+}
+
+/**
+ * Skill Matrix APIs
+ */
+
+// Backend returns: { matrix: { model: { skill: score } }, last_calibrated }
+export interface SkillMatrixResponse {
+  matrix: Record<string, Record<string, number>>;
+  last_calibrated: string | null;
+}
+
+// Flattened entry for UI consumption
+export interface SkillMatrixEntry {
+  skillId: string;
+  agentId: string;
+  proficiency: number;
+  lastUpdated: string;
+}
+
+export async function fetchSkillMatrix(): Promise<SkillMatrixEntry[]> {
+  const resp = await get<SkillMatrixResponse>('/skills/matrix');
+  const entries: SkillMatrixEntry[] = [];
+  for (const [model, skills] of Object.entries(resp.matrix)) {
+    for (const [skill, score] of Object.entries(skills)) {
+      entries.push({
+        agentId: model,
+        skillId: skill,
+        proficiency: score,
+        lastUpdated: resp.last_calibrated ?? '',
+      });
+    }
+  }
+  return entries;
+}
+
+export interface CalibrationRequest {
+  model_name?: string;
+}
+
+export async function triggerCalibration(request: CalibrationRequest): Promise<{ success: boolean; message: string }> {
+  return post<{ success: boolean; message: string }>('/skills/calibrate', request);
+}
+
+/**
+ * Memory Management APIs
+ */
+
+// Matches backend MemoryStats response
+export interface MemoryStats {
+  total_entries: number;
+  by_type: Record<string, number>;
+  avg_relevance: number;
+  oldest_entry: string | null;
+  storage_efficiency: number;
+}
+
+export async function fetchMemoryStats(): Promise<MemoryStats> {
+  return get<MemoryStats>('/memory/stats');
+}
+
+export interface MemorySearchResult {
+  id: string;
+  content: string;
+  type: string;
+  score: number;
+  timestamp: string;
+}
+
+export async function searchMemory(
+  query: string,
+  type?: string,
+  topK?: number,
+): Promise<MemorySearchResult[]> {
+  return post<MemorySearchResult[]>('/memory/search', {
+    query,
+    memory_type: type,
+    top_k: topK ?? 5,
+  });
+}
+
+/**
+ * Chat/LLM APIs
+ */
+
+export interface ChatMessage {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+}
+
+export interface ChatResponse {
+  id: string;
+  content: string;
+  model: string;
+  tokensUsed: number;
+  timestamp: string;
+}
+
+export async function sendChatMessage(
+  messages: ChatMessage[],
+  model?: string,
+  maxTokens?: number,
+): Promise<ChatResponse> {
+  return post<ChatResponse>('/chat', {
+    messages,
+    model,
+    maxTokens,
+  });
+}
+
+/**
+ * Auth APIs
+ */
+
+export interface LoginRequest { email: string; password: string }
+export interface RegisterRequest { email: string; password: string; display_name: string }
+export interface AuthUser {
+  id: string;
+  email: string;
+  display_name: string;
+  role: 'admin' | 'developer' | 'viewer';
+  is_active: boolean;
+  created_at: string;
+}
+export interface AuthTokenResponse {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  user: AuthUser;
+}
+
+export async function login(data: LoginRequest): Promise<AuthTokenResponse> {
+  return post<AuthTokenResponse>('/auth/login', data);
+}
+
+export async function register(data: RegisterRequest): Promise<AuthTokenResponse> {
+  return post<AuthTokenResponse>('/auth/register', data);
+}
+
+export async function getMe(): Promise<AuthUser> {
+  return get<AuthUser>('/auth/me');
+}
+
+export async function fetchUsers(): Promise<AuthUser[]> {
+  return get<AuthUser[]>('/users/');
+}
+
+/**
+ * Brainstorm APIs
+ */
+
+interface BackendBrainstormSession {
+  id: string;
+  title: string;
+  topic: string;
+  context?: string;
+  status: string;
+  size: string;
+  max_rounds: number;
+  current_round: number;
+  created_by?: string;
+  created_at: string;
+  updated_at: string;
+  idea_count: number;
+}
+
+interface BackendBrainstormIdea {
+  id: string;
+  session_id: string;
+  content: string;
+  source: string;
+  round_number: number;
+  score?: number;
+  parent_idea_id?: string;
+  created_at: string;
+}
+
+export interface BrainstormSession {
+  id: string;
+  title: string;
+  topic: string;
+  context?: string;
+  status: string;
+  size: string;
+  maxRounds: number;
+  currentRound: number;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
+  ideaCount: number;
+}
+
+export interface BrainstormIdea {
+  id: string;
+  sessionId: string;
+  content: string;
+  source: string;
+  roundNumber: number;
+  score?: number;
+  parentIdeaId?: string;
+  createdAt: string;
+}
+
+export interface BrainstormSessionDetail extends BrainstormSession {
+  ideas: BrainstormIdea[];
+}
+
+function mapBrainstormSession(s: BackendBrainstormSession): BrainstormSession {
+  return {
+    id: s.id,
+    title: s.title,
+    topic: s.topic,
+    context: s.context,
+    status: s.status,
+    size: s.size,
+    maxRounds: s.max_rounds,
+    currentRound: s.current_round,
+    createdBy: s.created_by,
+    createdAt: s.created_at,
+    updatedAt: s.updated_at,
+    ideaCount: s.idea_count,
+  };
+}
+
+function mapBrainstormIdea(i: BackendBrainstormIdea): BrainstormIdea {
+  return {
+    id: i.id,
+    sessionId: i.session_id,
+    content: i.content,
+    source: i.source,
+    roundNumber: i.round_number,
+    score: i.score,
+    parentIdeaId: i.parent_idea_id,
+    createdAt: i.created_at,
+  };
+}
+
+export async function fetchBrainstormSessions(): Promise<BrainstormSession[]> {
+  const resp = await get<{ items: BackendBrainstormSession[]; total: number }>('/brainstorm/');
+  return resp.items.map(mapBrainstormSession);
+}
+
+export async function getBrainstormSession(id: string): Promise<BrainstormSessionDetail> {
+  const resp = await get<BackendBrainstormSession & { ideas: BackendBrainstormIdea[] }>(`/brainstorm/${id}`);
+  return {
+    ...mapBrainstormSession(resp),
+    ideas: resp.ideas.map(mapBrainstormIdea),
+  };
+}
+
+export async function createBrainstormSession(data: {
+  title: string;
+  topic: string;
+  context?: string;
+  size?: string;
+}): Promise<BrainstormSession> {
+  const resp = await post<BackendBrainstormSession>('/brainstorm/', data);
+  return mapBrainstormSession(resp);
+}
+
+export async function addBrainstormIdea(sessionId: string, content: string): Promise<BrainstormIdea> {
+  const resp = await post<BackendBrainstormIdea>(`/brainstorm/${sessionId}/ideas`, {
+    content,
+    source: 'human',
+  });
+  return mapBrainstormIdea(resp);
+}
+
+export async function generateBrainstormIdeas(
+  sessionId: string,
+  models?: string[],
+  focus?: string,
+): Promise<{ round: number; ideasGenerated: number; ideas: BrainstormIdea[] }> {
+  const resp = await post<{
+    round: number;
+    ideas_generated: number;
+    ideas: BackendBrainstormIdea[];
+  }>(`/brainstorm/${sessionId}/generate`, { models, focus });
+  return {
+    round: resp.round,
+    ideasGenerated: resp.ideas_generated,
+    ideas: resp.ideas.map(mapBrainstormIdea),
+  };
+}
+
+export async function updateBrainstormSession(
+  id: string,
+  data: { title?: string; status?: string },
+): Promise<BrainstormSession> {
+  const resp = await patch<BackendBrainstormSession>(`/brainstorm/${id}`, data);
+  return mapBrainstormSession(resp);
+}
+
+export async function deleteBrainstormSession(id: string): Promise<void> {
+  return del(`/brainstorm/${id}`);
+}
