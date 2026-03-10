@@ -7,10 +7,10 @@ from pydantic import BaseModel, Field
 class ModelProfileResponse(BaseModel):
     """Schema for model profile response."""
 
-    id: int
+    id: str
     model_name: str
     task_type: str
-    success_rate: float = Field(ge=0.0, le=1.0)
+    success_rate: float
     avg_latency_ms: float
     avg_cost: float
     total_tasks: int

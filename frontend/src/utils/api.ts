@@ -681,6 +681,35 @@ export async function fetchChatMessages(): Promise<ChatMessageAPI[]> {
   return resp.items.map(mapChatMessage);
 }
 
+// ─── Model Metrics ──────────────────────────────────────────────────────────
+
+export interface ModelMetricsData {
+  model: string;
+  totalTasks: number;
+  successRate: number;
+  avgLatencyMs: number;
+  totalCost: number;
+  totalTokens: number;
+}
+
+export interface CostHistoryEntry {
+  date: string;
+  opus: number;
+  sonnet: number;
+  haiku: number;
+}
+
+export interface ModelMetricsResponse {
+  models: ModelMetricsData[];
+  costHistory: CostHistoryEntry[];
+}
+
+export async function fetchModelMetrics(): Promise<ModelMetricsResponse> {
+  return get<ModelMetricsResponse>('/models/metrics');
+}
+
+// ─── Chat Messages (continued) ──────────────────────────────────────────────
+
 export async function postChatMessage(data: {
   role: string;
   content: string;
