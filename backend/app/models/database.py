@@ -139,4 +139,4 @@ class ExecutionLog(Base):
 # Register User model so Base.metadata includes the users table
 from app.models.user import User, UserRole  # noqa: F401
 # Register Brainstorm models
-from app.models.brainstorm import BrainstormSession, BrainstormIdea, SessionStatus, IdeaSource  # noqa: F401
+from app.models.brainstorm import BrainstormSession, BrainstormIdea, SessionPhase, IdeaSource  # noqa: F401

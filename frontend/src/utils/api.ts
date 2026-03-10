@@ -448,7 +448,7 @@ interface BackendBrainstormSession {
   title: string;
   topic: string;
   context?: string;
-  status: string;
+  phase: string;
   size: string;
   max_rounds: number;
   current_round: number;
@@ -464,7 +464,9 @@ interface BackendBrainstormIdea {
   content: string;
   source: string;
   round_number: number;
-  score?: number;
+  votes: number;
+  group_label?: string;
+  is_combined: boolean;
   parent_idea_id?: string;
   created_at: string;
 }
@@ -474,7 +476,7 @@ export interface BrainstormSession {
   title: string;
   topic: string;
   context?: string;
-  status: string;
+  phase: string;
   size: string;
   maxRounds: number;
   currentRound: number;
@@ -490,7 +492,9 @@ export interface BrainstormIdea {
   content: string;
   source: string;
   roundNumber: number;
-  score?: number;
+  votes: number;
+  groupLabel?: string;
+  isCombined: boolean;
   parentIdeaId?: string;
   createdAt: string;
 }
@@ -505,7 +509,7 @@ function mapBrainstormSession(s: BackendBrainstormSession): BrainstormSession {
     title: s.title,
     topic: s.topic,
     context: s.context,
-    status: s.status,
+    phase: s.phase,
     size: s.size,
     maxRounds: s.max_rounds,
     currentRound: s.current_round,
@@ -523,7 +527,9 @@ function mapBrainstormIdea(i: BackendBrainstormIdea): BrainstormIdea {
     content: i.content,
     source: i.source,
     roundNumber: i.round_number,
-    score: i.score,
+    votes: i.votes,
+    groupLabel: i.group_label,
+    isCombined: i.is_combined,
     parentIdeaId: i.parent_idea_id,
     createdAt: i.created_at,
   };
@@ -577,9 +583,39 @@ export async function generateBrainstormIdeas(
   };
 }
 
+export async function voteBrainstormIdea(
+  sessionId: string,
+  ideaId: string,
+  direction: 'up' | 'down',
+): Promise<BrainstormIdea> {
+  const resp = await patch<BackendBrainstormIdea>(`/brainstorm/${sessionId}/ideas/${ideaId}/vote`, { direction });
+  return mapBrainstormIdea(resp);
+}
+
+export async function groupBrainstormIdea(
+  sessionId: string,
+  ideaId: string,
+  groupLabel: string,
+): Promise<BrainstormIdea> {
+  const resp = await patch<BackendBrainstormIdea>(`/brainstorm/${sessionId}/ideas/${ideaId}`, { group_label: groupLabel });
+  return mapBrainstormIdea(resp);
+}
+
+export async function combineBrainstormIdeas(
+  sessionId: string,
+  ideaIds: string[],
+  combinedContent: string,
+): Promise<BrainstormIdea> {
+  const resp = await post<BackendBrainstormIdea>(`/brainstorm/${sessionId}/combine`, {
+    idea_ids: ideaIds,
+    combined_content: combinedContent,
+  });
+  return mapBrainstormIdea(resp);
+}
+
 export async function updateBrainstormSession(
   id: string,
-  data: { title?: string; status?: string },
+  data: { title?: string; phase?: string },
 ): Promise<BrainstormSession> {
   const resp = await patch<BackendBrainstormSession>(`/brainstorm/${id}`, data);
   return mapBrainstormSession(resp);

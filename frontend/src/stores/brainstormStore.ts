@@ -6,9 +6,14 @@ import {
   createBrainstormSession,
   addBrainstormIdea,
   generateBrainstormIdeas,
+  voteBrainstormIdea,
+  groupBrainstormIdea,
+  combineBrainstormIdeas,
   updateBrainstormSession,
   deleteBrainstormSession,
 } from '@/utils/api'
+
+const PHASE_ORDER = ['diverge', 'cluster', 'vote', 'combine', 'done']
 
 interface BrainstormState {
   sessions: BrainstormSession[]
@@ -22,7 +27,10 @@ interface BrainstormState {
   createSession: (data: { title: string; topic: string; context?: string; size?: string }) => Promise<BrainstormSession>
   addIdea: (content: string) => Promise<void>
   runAIRound: (models?: string[], focus?: string) => Promise<void>
-  completeSession: () => Promise<void>
+  voteIdea: (ideaId: string, direction: 'up' | 'down') => Promise<void>
+  groupIdea: (ideaId: string, groupLabel: string) => Promise<void>
+  combineIdeas: (ideaIds: string[], combinedContent: string) => Promise<void>
+  advancePhase: () => Promise<void>
   deleteSession: (id: string) => Promise<void>
   clearActive: () => void
 }
@@ -97,11 +105,59 @@ export const useBrainstormStore = create<BrainstormState>((set, get) => ({
     }
   },
 
-  completeSession: async () => {
+  voteIdea: async (ideaId: string, direction: 'up' | 'down') => {
     const { activeSession } = get()
     if (!activeSession) return
     try {
-      const updated = await updateBrainstormSession(activeSession.id, { status: 'completed' })
+      const updated = await voteBrainstormIdea(activeSession.id, ideaId, direction)
+      set((s) => ({
+        activeSession: s.activeSession
+          ? { ...s.activeSession, ideas: s.activeSession.ideas.map((i) => (i.id === ideaId ? updated : i)) }
+          : null,
+      }))
+    } catch (e) {
+      set({ error: String(e) })
+    }
+  },
+
+  groupIdea: async (ideaId: string, groupLabel: string) => {
+    const { activeSession } = get()
+    if (!activeSession) return
+    try {
+      const updated = await groupBrainstormIdea(activeSession.id, ideaId, groupLabel)
+      set((s) => ({
+        activeSession: s.activeSession
+          ? { ...s.activeSession, ideas: s.activeSession.ideas.map((i) => (i.id === ideaId ? updated : i)) }
+          : null,
+      }))
+    } catch (e) {
+      set({ error: String(e) })
+    }
+  },
+
+  combineIdeas: async (ideaIds: string[], combinedContent: string) => {
+    const { activeSession } = get()
+    if (!activeSession) return
+    try {
+      const combined = await combineBrainstormIdeas(activeSession.id, ideaIds, combinedContent)
+      set((s) => ({
+        activeSession: s.activeSession
+          ? { ...s.activeSession, ideas: [...s.activeSession.ideas, combined], ideaCount: s.activeSession.ideaCount + 1 }
+          : null,
+      }))
+    } catch (e) {
+      set({ error: String(e) })
+    }
+  },
+
+  advancePhase: async () => {
+    const { activeSession } = get()
+    if (!activeSession) return
+    const currentIdx = PHASE_ORDER.indexOf(activeSession.phase)
+    if (currentIdx < 0 || currentIdx >= PHASE_ORDER.length - 1) return
+    const nextPhase = PHASE_ORDER[currentIdx + 1]
+    try {
+      const updated = await updateBrainstormSession(activeSession.id, { phase: nextPhase })
       set((s) => ({
         activeSession: s.activeSession ? { ...s.activeSession, ...updated } : null,
         sessions: s.sessions.map((sess) => (sess.id === updated.id ? { ...sess, ...updated } : sess)),

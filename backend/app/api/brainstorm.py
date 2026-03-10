@@ -1,14 +1,20 @@
 """
 Brainstorming API router.
 
-Provides:
-  - POST   /api/brainstorm/              Create a session
-  - GET    /api/brainstorm/              List sessions
-  - GET    /api/brainstorm/{id}          Get session with ideas
-  - POST   /api/brainstorm/{id}/ideas    Add a human idea
-  - POST   /api/brainstorm/{id}/generate Run AI agents for one round
-  - PATCH  /api/brainstorm/{id}          Update session (pause/complete)
-  - DELETE /api/brainstorm/{id}          Delete session
+Follows real brainstorming methodology:
+  diverge → cluster → vote → combine → done
+
+Endpoints:
+  POST   /api/brainstorm/                          Create session (starts in diverge)
+  GET    /api/brainstorm/                          List sessions
+  GET    /api/brainstorm/{id}                      Get session with ideas
+  POST   /api/brainstorm/{id}/ideas                Add an idea (diverge phase only)
+  POST   /api/brainstorm/{id}/generate             AI agents generate ideas (diverge only)
+  PATCH  /api/brainstorm/{id}/ideas/{idea_id}/vote Vote on an idea (vote phase)
+  PATCH  /api/brainstorm/{id}/ideas/{idea_id}      Set group label (cluster phase)
+  POST   /api/brainstorm/{id}/combine              Merge ideas into proposal (combine phase)
+  PATCH  /api/brainstorm/{id}                      Advance phase / update title
+  DELETE /api/brainstorm/{id}                      Delete session
 """
 
 from __future__ import annotations
@@ -29,15 +35,15 @@ from sqlalchemy.orm import selectinload
 from app.core.config import settings
 from app.core.database import get_db_session
 from app.core.ws_manager import manager
-from app.models.brainstorm import BrainstormIdea, BrainstormSession, IdeaSource, SessionStatus
+from app.models.brainstorm import BrainstormIdea, BrainstormSession, IdeaSource, SessionPhase
 from app.schemas.brainstorm import (
     BrainstormIdeaCreate,
-    BrainstormIdeaResponse,
     BrainstormSessionCreate,
-    BrainstormSessionDetail,
-    BrainstormSessionResponse,
     BrainstormSessionUpdate,
     GenerateIdeasRequest,
+    IdeaGroupRequest,
+    IdeaVoteRequest,
+    MergeIdeasRequest,
 )
 
 logger = logging.getLogger(__name__)
@@ -47,13 +53,11 @@ router = APIRouter()
 DBSession = Annotated[AsyncSession, Depends(get_db_session)]
 
 # ─── Size configs ────────────────────────────────────────────────────────────
-# small: quick, focused — only Haiku
-# medium: balanced — Sonnet + Haiku
-# large: deep — Opus + Sonnet + Haiku, more ideas per agent
+# Atomic ideas: many short ones per agent
 SIZE_CONFIG = {
-    "small":  {"models": ["haiku"],           "ideas_per_model": 2, "max_rounds": 2},
-    "medium": {"models": ["sonnet", "haiku"], "ideas_per_model": 3, "max_rounds": 3},
-    "large":  {"models": ["opus", "sonnet", "haiku"], "ideas_per_model": 3, "max_rounds": 5},
+    "small":  {"models": ["haiku"],           "ideas_per_model": 5,  "max_rounds": 2},
+    "medium": {"models": ["sonnet", "haiku"], "ideas_per_model": 7,  "max_rounds": 3},
+    "large":  {"models": ["opus", "sonnet", "haiku"], "ideas_per_model": 10, "max_rounds": 5},
 }
 
 MODEL_MAP = {
@@ -62,23 +66,25 @@ MODEL_MAP = {
     "haiku":  "claude-haiku-4-5-20251001",
 }
 
-# Role descriptions tuned to each model's strengths
 MODEL_ROLES = {
-    "opus": "You are a senior strategist. Provide deep, architectural, non-obvious insights. Challenge assumptions. Identify risks and second-order effects. Be concise but substantive.",
-    "sonnet": "You are a practical engineer. Provide concrete, actionable ideas with clear implementation paths. Focus on feasibility and trade-offs. Be direct.",
-    "haiku": "You are a rapid ideator. Generate quick, diverse ideas. Cover edge cases and alternative approaches. Be brief — one or two sentences per idea.",
+    "opus": "You are a senior strategist. Think big picture, risks, second-order effects. Every idea must be ONE sentence, max 20 words.",
+    "sonnet": "You are a practical engineer. Focus on concrete, buildable ideas. Every idea must be ONE sentence, max 20 words.",
+    "haiku": "You are a rapid ideator. Diverse, creative, unexpected angles. Every idea must be ONE sentence, max 20 words.",
 }
+
+PHASE_ORDER = ["diverge", "cluster", "vote", "combine", "done"]
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────
 
 def _serialize_session(session: BrainstormSession, idea_count: int = 0) -> dict:
+    phase_val = session.phase.value if isinstance(session.phase, SessionPhase) else session.phase
     return {
         "id": str(session.id),
         "title": session.title,
         "topic": session.topic,
         "context": session.context,
-        "status": session.status.value if isinstance(session.status, SessionStatus) else session.status,
+        "phase": phase_val,
         "size": session.size,
         "max_rounds": session.max_rounds,
         "current_round": session.current_round,
@@ -96,7 +102,9 @@ def _serialize_idea(idea: BrainstormIdea) -> dict:
         "content": idea.content,
         "source": idea.source.value if isinstance(idea.source, IdeaSource) else idea.source,
         "round_number": idea.round_number,
-        "score": idea.score,
+        "votes": idea.votes,
+        "group_label": idea.group_label,
+        "is_combined": idea.is_combined,
         "parent_idea_id": str(idea.parent_idea_id) if idea.parent_idea_id else None,
         "created_at": idea.created_at.isoformat() if idea.created_at else "",
     }
@@ -110,51 +118,40 @@ async def _generate_ideas_from_model(
     focus: str | None,
     count: int,
 ) -> list[str]:
-    """Call a Claude model to generate brainstorming ideas.
-
-    Requires ANTHROPIC_API_KEY to be set. If not available, AI idea generation
-    should be done externally (e.g. via Claude Code subagents) by POSTing
-    ideas to the /{session_id}/ideas endpoint with the appropriate source.
-    """
+    """Call a Claude model to generate short, atomic brainstorming ideas."""
     if not settings.ANTHROPIC_API_KEY:
-        # No API key — return empty so the endpoint just advances the round.
-        # External agents (Claude Code) will POST ideas separately.
         return []
 
     client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
     model_id = MODEL_MAP.get(model_key, MODEL_MAP["sonnet"])
     system_role = MODEL_ROLES.get(model_key, MODEL_ROLES["sonnet"])
 
-    # Build context from existing ideas
     ideas_context = ""
     if existing_ideas:
         ideas_summary = "\n".join(
-            f"- [{idea['source']}] {idea['content']}"
-            for idea in existing_ideas[-20:]  # Last 20 ideas for context
+            f"- {idea['content']}" for idea in existing_ideas[-30:]
         )
-        ideas_context = f"\n\nExisting ideas so far:\n{ideas_summary}\n\nDo NOT repeat these. Build on them, challenge them, or go in new directions."
+        ideas_context = f"\n\nExisting ideas (do NOT repeat):\n{ideas_summary}"
 
-    focus_instruction = f"\n\nFocus for this round: {focus}" if focus else ""
+    focus_instruction = f"\nFocus: {focus}" if focus else ""
 
     prompt = f"""Topic: {topic}
-{f"Context: {context}" if context else ""}
-{ideas_context}
-{focus_instruction}
+{f"Context: {context}" if context else ""}{ideas_context}{focus_instruction}
 
-Generate exactly {count} distinct, substantive ideas. Each idea must be actionable and specific — no vague platitudes, no filler, no "consider doing X" without saying what X is.
-
-Format: Return a JSON array of strings. Each string is one idea. Nothing else — no markdown, no explanation, just the JSON array."""
+Generate exactly {count} SHORT, ATOMIC ideas. Rules:
+- Each idea is ONE sentence, max 20 words
+- Specific and actionable — no vague suggestions
+- No numbering, no explanations, no qualifiers
+- Return a JSON array of strings. Nothing else."""
 
     try:
         response = await client.messages.create(
             model=model_id,
-            max_tokens=1500,
+            max_tokens=800,
             system=system_role,
             messages=[{"role": "user", "content": prompt}],
         )
         text = response.content[0].text.strip()
-        # Parse JSON array from response
-        # Handle cases where model wraps in ```json ... ```
         if text.startswith("```"):
             text = text.split("\n", 1)[1].rsplit("```", 1)[0].strip()
         ideas = json.loads(text)
@@ -162,9 +159,16 @@ Format: Return a JSON array of strings. Each string is one idea. Nothing else �
             return [str(idea) for idea in ideas[:count]]
     except Exception as e:
         logger.error(f"Error generating ideas from {model_key}: {e}")
-        return [f"[{model_key} error: could not generate ideas]"]
 
     return []
+
+
+async def _broadcast(action: str, session_id: str, **extra: object) -> None:
+    await manager.broadcast(json.dumps({
+        "type": "brainstorm_update", "action": action,
+        "id": session_id, "timestamp": datetime.now(timezone.utc).isoformat(),
+        **extra,
+    }))
 
 
 # ─── Endpoints ───────────────────────────────────────────────────────────────
@@ -177,23 +181,18 @@ async def create_session(payload: BrainstormSessionCreate, db: DBSession) -> dic
         topic=payload.topic,
         context=payload.context,
         size=payload.size,
+        phase=SessionPhase.DIVERGE,
         max_rounds=config["max_rounds"],
     )
     db.add(session)
     await db.commit()
     await db.refresh(session)
-
-    result = _serialize_session(session, 0)
-    await manager.broadcast(json.dumps({
-        "type": "brainstorm_update", "action": "created",
-        "id": str(session.id), "timestamp": datetime.now(timezone.utc).isoformat(),
-    }))
-    return result
+    await _broadcast("created", str(session.id))
+    return _serialize_session(session, 0)
 
 
 @router.get("/")
 async def list_sessions(db: DBSession) -> dict:
-    # Get sessions with idea counts
     stmt = (
         select(BrainstormSession, func.count(BrainstormIdea.id).label("idea_count"))
         .outerjoin(BrainstormIdea)
@@ -202,7 +201,6 @@ async def list_sessions(db: DBSession) -> dict:
     )
     result = await db.execute(stmt)
     rows = result.all()
-
     items = [_serialize_session(session, idea_count) for session, idea_count in rows]
     return {"items": items, "total": len(items)}
 
@@ -231,6 +229,8 @@ async def add_idea(session_id: str, payload: BrainstormIdeaCreate, db: DBSession
     session = result.scalar_one_or_none()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
+    if session.phase != SessionPhase.DIVERGE:
+        raise HTTPException(status_code=400, detail="Can only add ideas during diverge phase")
 
     idea = BrainstormIdea(
         session_id=UUID(session_id),
@@ -242,18 +242,13 @@ async def add_idea(session_id: str, payload: BrainstormIdeaCreate, db: DBSession
     db.add(idea)
     await db.commit()
     await db.refresh(idea)
-
-    result_data = _serialize_idea(idea)
-    await manager.broadcast(json.dumps({
-        "type": "brainstorm_update", "action": "idea_added",
-        "id": str(session.id), "timestamp": datetime.now(timezone.utc).isoformat(),
-    }))
-    return result_data
+    await _broadcast("idea_added", str(session.id))
+    return _serialize_idea(idea)
 
 
 @router.post("/{session_id}/generate")
 async def generate_ideas(session_id: str, payload: GenerateIdeasRequest, db: DBSession) -> dict:
-    """Run AI agents for one brainstorming round."""
+    """Run AI agents for one diverge round."""
     stmt = (
         select(BrainstormSession)
         .options(selectinload(BrainstormSession.ideas))
@@ -263,14 +258,11 @@ async def generate_ideas(session_id: str, payload: GenerateIdeasRequest, db: DBS
     session = result.scalar_one_or_none()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-
-    if session.status != SessionStatus.ACTIVE:
-        raise HTTPException(status_code=400, detail="Session is not active")
-
+    if session.phase != SessionPhase.DIVERGE:
+        raise HTTPException(status_code=400, detail="Can only generate ideas during diverge phase")
     if session.current_round >= session.max_rounds:
         raise HTTPException(status_code=400, detail="Maximum rounds reached")
 
-    # Advance round
     session.current_round += 1
     new_round = session.current_round
 
@@ -278,10 +270,8 @@ async def generate_ideas(session_id: str, payload: GenerateIdeasRequest, db: DBS
     models_to_use = payload.models or config["models"]
     ideas_per_model = config["ideas_per_model"]
 
-    # Gather existing ideas for context
     existing = [_serialize_idea(i) for i in session.ideas]
 
-    # Run all model calls in parallel
     tasks = []
     for model_key in models_to_use:
         if model_key in MODEL_MAP:
@@ -294,7 +284,6 @@ async def generate_ideas(session_id: str, payload: GenerateIdeasRequest, db: DBS
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
-    # Store generated ideas
     new_ideas = []
     for model_key, model_result in zip(models_to_use, results):
         if isinstance(model_result, Exception):
@@ -314,17 +303,72 @@ async def generate_ideas(session_id: str, payload: GenerateIdeasRequest, db: DBS
     for idea in new_ideas:
         await db.refresh(idea)
 
-    await manager.broadcast(json.dumps({
-        "type": "brainstorm_update", "action": "round_generated",
-        "id": str(session.id), "round": new_round,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-    }))
-
+    await _broadcast("round_generated", str(session.id), round=new_round)
     return {
         "round": new_round,
         "ideas_generated": len(new_ideas),
         "ideas": [_serialize_idea(i) for i in new_ideas],
     }
+
+
+@router.patch("/{session_id}/ideas/{idea_id}/vote")
+async def vote_idea(session_id: str, idea_id: str, payload: IdeaVoteRequest, db: DBSession) -> dict:
+    stmt = select(BrainstormIdea).where(
+        BrainstormIdea.id == UUID(idea_id),
+        BrainstormIdea.session_id == UUID(session_id),
+    )
+    result = await db.execute(stmt)
+    idea = result.scalar_one_or_none()
+    if not idea:
+        raise HTTPException(status_code=404, detail="Idea not found")
+
+    idea.votes += 1 if payload.direction == "up" else -1
+    await db.commit()
+    await db.refresh(idea)
+    await _broadcast("idea_voted", session_id)
+    return _serialize_idea(idea)
+
+
+@router.patch("/{session_id}/ideas/{idea_id}")
+async def update_idea(session_id: str, idea_id: str, payload: IdeaGroupRequest, db: DBSession) -> dict:
+    stmt = select(BrainstormIdea).where(
+        BrainstormIdea.id == UUID(idea_id),
+        BrainstormIdea.session_id == UUID(session_id),
+    )
+    result = await db.execute(stmt)
+    idea = result.scalar_one_or_none()
+    if not idea:
+        raise HTTPException(status_code=404, detail="Idea not found")
+
+    idea.group_label = payload.group_label
+    await db.commit()
+    await db.refresh(idea)
+    await _broadcast("idea_grouped", session_id)
+    return _serialize_idea(idea)
+
+
+@router.post("/{session_id}/combine")
+async def combine_ideas(session_id: str, payload: MergeIdeasRequest, db: DBSession) -> dict:
+    stmt = select(BrainstormSession).where(BrainstormSession.id == UUID(session_id))
+    result = await db.execute(stmt)
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    # Create combined idea linked to first source
+    idea = BrainstormIdea(
+        session_id=UUID(session_id),
+        content=payload.combined_content,
+        source=IdeaSource.HUMAN,
+        round_number=session.current_round,
+        is_combined=True,
+        parent_idea_id=UUID(payload.idea_ids[0]) if payload.idea_ids else None,
+    )
+    db.add(idea)
+    await db.commit()
+    await db.refresh(idea)
+    await _broadcast("ideas_combined", session_id)
+    return _serialize_idea(idea)
 
 
 @router.patch("/{session_id}")
@@ -337,22 +381,25 @@ async def update_session(session_id: str, payload: BrainstormSessionUpdate, db: 
 
     if payload.title is not None:
         session.title = payload.title
-    if payload.status is not None:
-        session.status = SessionStatus(payload.status)
+
+    if payload.phase is not None:
+        # Validate forward-only phase transition
+        current_phase = session.phase.value if isinstance(session.phase, SessionPhase) else session.phase
+        current_idx = PHASE_ORDER.index(current_phase) if current_phase in PHASE_ORDER else -1
+        new_idx = PHASE_ORDER.index(payload.phase) if payload.phase in PHASE_ORDER else -1
+        if new_idx <= current_idx:
+            raise HTTPException(status_code=400, detail=f"Cannot go back from {current_phase} to {payload.phase}")
+        session.phase = SessionPhase(payload.phase)
 
     await db.commit()
     await db.refresh(session)
 
-    # Get idea count
     count_stmt = select(func.count(BrainstormIdea.id)).where(BrainstormIdea.session_id == UUID(session_id))
     count_result = await db.execute(count_stmt)
     idea_count = count_result.scalar() or 0
 
     result_data = _serialize_session(session, idea_count)
-    await manager.broadcast(json.dumps({
-        "type": "brainstorm_update", "action": "updated",
-        "id": str(session.id), "timestamp": datetime.now(timezone.utc).isoformat(),
-    }))
+    await _broadcast("phase_changed", session_id)
     return result_data
 
 
@@ -366,8 +413,4 @@ async def delete_session(session_id: str, db: DBSession) -> None:
 
     await db.delete(session)
     await db.commit()
-
-    await manager.broadcast(json.dumps({
-        "type": "brainstorm_update", "action": "deleted",
-        "id": session_id, "timestamp": datetime.now(timezone.utc).isoformat(),
-    }))
+    await _broadcast("deleted", session_id)

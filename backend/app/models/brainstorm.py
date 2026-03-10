@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.database import Base
@@ -15,10 +15,12 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-class SessionStatus(str, enum.Enum):
-    ACTIVE = "active"
-    PAUSED = "paused"
-    COMPLETED = "completed"
+class SessionPhase(str, enum.Enum):
+    DIVERGE = "diverge"
+    CLUSTER = "cluster"
+    VOTE = "vote"
+    COMBINE = "combine"
+    DONE = "done"
 
 
 class IdeaSource(str, enum.Enum):
@@ -35,8 +37,8 @@ class BrainstormSession(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     topic: Mapped[str] = mapped_column(Text, nullable=False)
     context: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    status: Mapped[SessionStatus] = mapped_column(default=SessionStatus.ACTIVE, nullable=False)
-    size: Mapped[str] = mapped_column(String(20), default="medium", nullable=False)  # small/medium/large
+    phase: Mapped[SessionPhase] = mapped_column(default=SessionPhase.DIVERGE, nullable=False)
+    size: Mapped[str] = mapped_column(String(20), default="medium", nullable=False)
     max_rounds: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     current_round: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
@@ -54,7 +56,9 @@ class BrainstormIdea(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[IdeaSource] = mapped_column(nullable=False)
     round_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # Relevance/quality score
+    votes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    group_label: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    is_combined: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     parent_idea_id: Mapped[Optional[str]] = mapped_column(Uuid, ForeignKey("brainstorm_ideas.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 

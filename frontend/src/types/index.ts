@@ -171,7 +171,7 @@ export interface AppSettings {
 // ─── Brainstorm ──────────────────────────────────────────────────────────────
 
 export type BrainstormSize = 'small' | 'medium' | 'large'
-export type BrainstormStatus = 'active' | 'paused' | 'completed'
+export type BrainstormPhase = 'diverge' | 'cluster' | 'vote' | 'combine' | 'done'
 export type IdeaSource = 'human' | 'opus' | 'sonnet' | 'haiku'
 
 export interface BrainstormSession {
@@ -179,7 +179,7 @@ export interface BrainstormSession {
   title: string
   topic: string
   context?: string
-  status: BrainstormStatus
+  phase: BrainstormPhase
   size: BrainstormSize
   maxRounds: number
   currentRound: number
@@ -195,7 +195,9 @@ export interface BrainstormIdea {
   content: string
   source: IdeaSource
   roundNumber: number
-  score?: number
+  votes: number
+  groupLabel?: string
+  isCombined: boolean
   parentIdeaId?: string
   createdAt: string
 }

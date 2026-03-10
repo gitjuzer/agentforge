@@ -16,7 +16,7 @@ class BrainstormSessionCreate(BaseModel):
 
 class BrainstormSessionUpdate(BaseModel):
     title: Optional[str] = None
-    status: Optional[str] = None
+    phase: Optional[str] = None
 
 
 class BrainstormIdeaCreate(BaseModel):
@@ -33,7 +33,9 @@ class BrainstormIdeaResponse(BaseModel):
     content: str
     source: str
     round_number: int
-    score: Optional[float] = None
+    votes: int = 0
+    group_label: Optional[str] = None
+    is_combined: bool = False
     parent_idea_id: Optional[str] = None
     created_at: str
 
@@ -45,7 +47,7 @@ class BrainstormSessionResponse(BaseModel):
     title: str
     topic: str
     context: Optional[str] = None
-    status: str
+    phase: str
     size: str
     max_rounds: int
     current_round: int
@@ -62,4 +64,17 @@ class BrainstormSessionDetail(BrainstormSessionResponse):
 class GenerateIdeasRequest(BaseModel):
     """Request AI agents to generate ideas for the session."""
     models: list[str] = Field(default=["opus", "sonnet", "haiku"])
-    focus: Optional[str] = None  # Optional focus/constraint for this round
+    focus: Optional[str] = None
+
+
+class IdeaVoteRequest(BaseModel):
+    direction: str = Field(..., pattern="^(up|down)$")
+
+
+class IdeaGroupRequest(BaseModel):
+    group_label: str = Field(..., min_length=1, max_length=100)
+
+
+class MergeIdeasRequest(BaseModel):
+    idea_ids: list[str] = Field(..., min_length=1)
+    combined_content: str = Field(..., min_length=1)
