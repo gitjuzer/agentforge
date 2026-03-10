@@ -110,7 +110,17 @@ async def _generate_ideas_from_model(
     focus: str | None,
     count: int,
 ) -> list[str]:
-    """Call a Claude model to generate brainstorming ideas."""
+    """Call a Claude model to generate brainstorming ideas.
+
+    Requires ANTHROPIC_API_KEY to be set. If not available, AI idea generation
+    should be done externally (e.g. via Claude Code subagents) by POSTing
+    ideas to the /{session_id}/ideas endpoint with the appropriate source.
+    """
+    if not settings.ANTHROPIC_API_KEY:
+        # No API key — return empty so the endpoint just advances the round.
+        # External agents (Claude Code) will POST ideas separately.
+        return []
+
     client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
     model_id = MODEL_MAP.get(model_key, MODEL_MAP["sonnet"])
     system_role = MODEL_ROLES.get(model_key, MODEL_ROLES["sonnet"])

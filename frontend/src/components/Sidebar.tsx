@@ -6,6 +6,7 @@ import {
   Lightbulb,
   MessageSquare,
   BarChart3,
+  Users,
   Settings,
   Zap,
   ChevronRight,
@@ -27,6 +28,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Brainstorm', to: '/brainstorm', icon: Lightbulb },
   { label: 'Chat',       to: '/chat',     icon: MessageSquare },
   { label: 'Metrics',    to: '/metrics',  icon: BarChart3 },
+  { label: 'Users',      to: '/users',    icon: Users },
   { label: 'Settings',   to: '/settings', icon: Settings },
 ]
 
