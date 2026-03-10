@@ -168,7 +168,27 @@ def main():
 
             # Update baseline
             baseline = current
-            heartbeat("idle", f"Monitoring {len(baseline)} tasks")
+
+            # Determine status based on board state
+            in_progress = [i for i in current.values() if i["status"] == "in_progress"]
+            todo = [i for i in current.values() if i["status"] == "todo"]
+            unassigned_ip = [i for i in in_progress if not i["assignee"]]
+            review = [i for i in current.values() if i["status"] == "review"]
+
+            if unassigned_ip:
+                names = ", ".join(i["title"][:30] for i in unassigned_ip)
+                heartbeat("active", f"Tracking {len(unassigned_ip)} unassigned in-progress: {names}")
+            elif review:
+                names = ", ".join(i["title"][:30] for i in review)
+                heartbeat("active", f"Awaiting review: {names}")
+            elif in_progress:
+                names = ", ".join(i["title"][:30] for i in in_progress)
+                heartbeat("active", f"Tracking {len(in_progress)} in-progress: {names}")
+            elif todo:
+                heartbeat("active", f"{len(todo)} tasks ready in Todo")
+            else:
+                done = len([i for i in current.values() if i["status"] == "done"])
+                heartbeat("idle", f"All clear — {done} done, {len(current)} total")
 
         except Exception as e:
             print(f"[{time.strftime('%H:%M:%S')}] Error: {e}")
