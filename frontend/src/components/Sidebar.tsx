@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard,
   KanbanSquare,
@@ -20,7 +20,7 @@ import { useAuthStore } from '@/stores/authStore'
 interface NavItem {
   label: string
   to: string
-  icon: React.ComponentType<{ className?: string; size?: number }>
+  icon: React.ComponentType<{ className?: string; size?: number | string }>
   badge?: string
 }
 
@@ -38,7 +38,6 @@ const NAV_ITEMS: NavItem[] = [
 export function Sidebar() {
   const { user, logout } = useAuthStore()
   const [mobileOpen, setMobileOpen] = useState(false)
-  const location = useLocation()
 
   const sidebarContent = (
     <>

@@ -50,6 +50,9 @@ function AddTaskModal({
       tags: [],
       createdAt: now,
       updatedAt: now,
+      progress: 0,
+      subtaskTotal: 0,
+      subtaskDone: 0,
     })
     onClose()
   }

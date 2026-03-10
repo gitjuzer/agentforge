@@ -25,7 +25,7 @@ const DEFAULT_MODEL_CONFIGS: ModelConfigState[] = [
 // ─── Section wrapper ──────────────────────────────────────────────────────────
 
 function Section({ icon: Icon, title, desc, children, iconClass = 'text-blue-400' }: {
-  icon: React.ComponentType<{ size?: number; className?: string }>
+  icon: React.ComponentType<{ size?: number | string; className?: string }>
   title: string
   desc?: string
   children: React.ReactNode

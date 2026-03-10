@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Users as UsersIcon, Shield, Code2, Eye, Trash2, Plus, Pencil, X } from 'lucide-react'
+import { Shield, Code2, Eye, Trash2, Plus, Pencil, X } from 'lucide-react'
 import { fetchUsers, AuthUser, register } from '@/utils/api'
 import { useAuthStore } from '@/stores/authStore'
 import { del, patch } from '@/utils/api'
@@ -93,7 +93,7 @@ function AddUserModal({ onClose, onCreated }: {
           <label className="text-xs text-slate-400 block mb-1">Role</label>
           <select
             value={role}
-            onChange={(e) => setRole(e.target.value)}
+            onChange={(e) => setRole(e.target.value as 'admin' | 'developer' | 'viewer')}
             className="input-field w-full"
           >
             <option value="admin">Admin</option>
@@ -195,7 +195,7 @@ function EditUserModal({ user, onClose, onSaved }: {
           <label className="text-xs text-slate-400 block mb-1">Role</label>
           <select
             value={role}
-            onChange={(e) => setRole(e.target.value)}
+            onChange={(e) => setRole(e.target.value as 'admin' | 'developer' | 'viewer')}
             disabled={isSelf}
             className="input-field w-full disabled:opacity-50"
           >

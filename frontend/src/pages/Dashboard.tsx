@@ -27,7 +27,7 @@ function StatCard({
   label: string
   value: string | number
   sub?: string
-  icon: React.ComponentType<{ size?: number; className?: string }>
+  icon: React.ComponentType<{ size?: number | string; className?: string }>
   trend?: { value: string; up: boolean }
   color?: string
 }) {

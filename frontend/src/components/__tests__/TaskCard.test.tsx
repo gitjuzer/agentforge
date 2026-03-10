@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import TaskCard from '../TaskCard';
+import { TaskCard } from '../TaskCard';
 import { Task } from '@/types/index';
 
 describe('TaskCard Component', () => {
@@ -20,6 +20,9 @@ describe('TaskCard Component', () => {
     tags: ['backend', 'security'],
     createdAt: '2026-01-01T10:00:00Z',
     updatedAt: '2026-03-03T10:00:00Z',
+    progress: 0,
+    subtaskTotal: 0,
+    subtaskDone: 0,
   };
 
   it('should render the task title', () => {

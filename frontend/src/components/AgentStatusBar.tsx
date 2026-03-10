@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Bot, Activity, Circle } from 'lucide-react'
+import { Bot, Circle } from 'lucide-react'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import type { WebSocketMessage } from '@/types'
 
