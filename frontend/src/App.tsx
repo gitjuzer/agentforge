@@ -14,6 +14,7 @@ import { Register } from '@/pages/Register'
 import { AuthGuard } from '@/components/AuthGuard'
 import { useAuthStore } from '@/stores/authStore'
 import { useRealtimeSync } from '@/hooks/useRealtimeSync'
+import { AgentStatusBar } from '@/components/AgentStatusBar'
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -57,6 +58,7 @@ function App() {
       {isAuthenticated && <Sidebar />}
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        {isAuthenticated && <AgentStatusBar />}
         <main className="flex-1 overflow-y-auto">
           <ErrorBoundary>
             <Routes>

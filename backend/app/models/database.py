@@ -140,3 +140,7 @@ class ExecutionLog(Base):
 from app.models.user import User, UserRole  # noqa: F401
 # Register Brainstorm models
 from app.models.brainstorm import BrainstormSession, BrainstormIdea, SessionPhase, IdeaSource  # noqa: F401
+# Register Chat model
+from app.models.chat import ChatMessage as ChatMessageModel  # noqa: F401
+# Register Agent heartbeat model
+from app.models.agent_heartbeat import AgentHeartbeat  # noqa: F401

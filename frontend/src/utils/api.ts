@@ -638,3 +638,56 @@ export async function updateBrainstormSession(
 export async function deleteBrainstormSession(id: string): Promise<void> {
   return del(`/brainstorm/${id}`);
 }
+
+// ─── Chat Messages ──────────────────────────────────────────────────────────
+
+interface BackendChatMessage {
+  id: string;
+  role: string;
+  content: string;
+  model: string | null;
+  author_id: string | null;
+  author_nickname: string | null;
+  timestamp: string;
+  tokens: { input: number; output: number };
+}
+
+export interface ChatMessageAPI {
+  id: string;
+  role: string;
+  content: string;
+  model?: string;
+  authorId?: string;
+  authorNickname?: string;
+  timestamp: string;
+  tokens?: { input: number; output: number };
+}
+
+function mapChatMessage(m: BackendChatMessage): ChatMessageAPI {
+  return {
+    id: m.id,
+    role: m.role,
+    content: m.content,
+    model: m.model || undefined,
+    authorId: m.author_id || undefined,
+    authorNickname: m.author_nickname || undefined,
+    timestamp: m.timestamp,
+    tokens: m.tokens,
+  };
+}
+
+export async function fetchChatMessages(): Promise<ChatMessageAPI[]> {
+  const resp = await get<{ items: BackendChatMessage[] }>('/chat/messages');
+  return resp.items.map(mapChatMessage);
+}
+
+export async function postChatMessage(data: {
+  role: string;
+  content: string;
+  model?: string;
+  author_id?: string;
+  author_nickname?: string;
+}): Promise<ChatMessageAPI> {
+  const resp = await post<BackendChatMessage>('/chat/messages', data);
+  return mapChatMessage(resp);
+}

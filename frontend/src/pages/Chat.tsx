@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { Send, Bot, User, ChevronDown, Wifi, WifiOff, Loader2, Copy, Check } from 'lucide-react'
+import { Send, Bot, User, ChevronDown, Loader2, Copy, Check, RefreshCw } from 'lucide-react'
 import { useWebSocket } from '@/hooks/useWebSocket'
-import type { ChatMessage, ModelName, WebSocketMessage } from '@/types'
+import { fetchChatMessages, postChatMessage } from '@/utils/api'
+import { useAuthStore } from '@/stores/authStore'
+import type { ModelName, WebSocketMessage } from '@/types'
 
 // ─── Model options ────────────────────────────────────────────────────────────
 
@@ -12,34 +14,21 @@ const MODEL_OPTIONS: { value: ModelName; label: string; desc: string; badge: str
   { value: 'haiku',  label: 'Claude Haiku',  desc: 'Fast & lightweight',   badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
 ]
 
-// ─── Placeholder history ──────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-const INITIAL_MESSAGES: ChatMessage[] = [
-  {
-    id: 'm0',
-    role: 'system',
-    content: 'AgentForge session started. Ask me to create tasks, run analysis, or help with code.',
-    timestamp: new Date(Date.now() - 300_000).toISOString(),
-  },
-  {
-    id: 'm1',
-    role: 'user',
-    content: 'What tasks are currently in progress?',
-    timestamp: new Date(Date.now() - 240_000).toISOString(),
-  },
-  {
-    id: 'm2',
-    role: 'agent',
-    model: 'sonnet',
-    content: 'There are **2 tasks in progress**:\n\n1. **Memory tier consolidation** — Building the working → episodic → semantic memory pipeline (5 pts, high priority)\n2. **WebSocket reconnection strategy** — Exponential backoff with jitter for real-time comms (3 pts, high priority)\n\nWould you like me to provide a status update or take any action on these tasks?',
-    timestamp: new Date(Date.now() - 235_000).toISOString(),
-    tokens: { input: 312, output: 89 },
-  },
-]
+interface PersistentMessage {
+  id: string
+  role: string
+  content: string
+  model?: string
+  authorNickname?: string
+  timestamp: string
+  tokens?: { input: number; output: number }
+}
 
 // ─── Message bubble ───────────────────────────────────────────────────────────
 
-function MessageBubble({ msg }: { msg: ChatMessage }) {
+function MessageBubble({ msg }: { msg: PersistentMessage }) {
   const [copied, setCopied] = useState(false)
 
   const handleCopy = async () => {
@@ -50,7 +39,6 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
 
   const modelMeta = MODEL_OPTIONS.find((m) => m.value === msg.model)
 
-  // Simple markdown-ish renderer (bold only, no heavy deps)
   const renderContent = (text: string) =>
     text.split('\n').map((line, i) => {
       const parts = line.split(/(\*\*[^*]+\*\*)/)
@@ -80,20 +68,27 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
 
   return (
     <div className={`flex gap-3 group ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
-      {/* Avatar */}
       <div className={`w-7 h-7 rounded-full shrink-0 flex items-center justify-center mt-0.5 ${
         isUser ? 'bg-blue-600' : 'bg-slate-700 border border-slate-600'
       }`}>
         {isUser ? <User size={13} className="text-white" /> : <Bot size={13} className="text-slate-300" />}
       </div>
 
-      {/* Bubble */}
       <div className={`max-w-[75%] space-y-1 ${isUser ? 'items-end' : 'items-start'} flex flex-col`}>
-        {/* Model label */}
-        {!isUser && modelMeta && (
-          <span className={`inline-flex items-center text-[10px] px-1.5 py-0.5 rounded border ${modelMeta.badge}`}>
-            {modelMeta.label}
-          </span>
+        {!isUser && (
+          <div className="flex items-center gap-1.5">
+            {modelMeta && (
+              <span className={`inline-flex items-center text-[10px] px-1.5 py-0.5 rounded border ${modelMeta.badge}`}>
+                {modelMeta.label}
+              </span>
+            )}
+            {msg.authorNickname && (
+              <span className="text-[10px] text-slate-500">{msg.authorNickname}</span>
+            )}
+          </div>
+        )}
+        {isUser && msg.authorNickname && (
+          <span className="text-[10px] text-slate-500">{msg.authorNickname}</span>
         )}
 
         <div className={`relative px-4 py-3 rounded-2xl text-sm leading-relaxed ${
@@ -103,7 +98,6 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
         }`}>
           {renderContent(msg.content)}
 
-          {/* Copy button */}
           <button
             onClick={handleCopy}
             className="absolute -top-2 -right-2 opacity-0 group-hover:opacity-100 p-1 bg-slate-700 border border-slate-600 rounded-md transition-opacity"
@@ -112,10 +106,9 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
           </button>
         </div>
 
-        {/* Metadata */}
         <div className="flex items-center gap-2 text-[10px] text-slate-600 px-1">
           <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-          {msg.tokens && (
+          {msg.tokens && msg.tokens.input > 0 && (
             <span>{msg.tokens.input}↑ {msg.tokens.output}↓ tok</span>
           )}
         </div>
@@ -126,19 +119,13 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
 
 // ─── Typing indicator ─────────────────────────────────────────────────────────
 
-function TypingIndicator({ model }: { model: ModelName }) {
-  const meta = MODEL_OPTIONS.find((m) => m.value === model)
+function TypingIndicator() {
   return (
     <div className="flex gap-3">
       <div className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center bg-slate-700 border border-slate-600 mt-0.5">
         <Bot size={13} className="text-slate-300" />
       </div>
       <div className="flex flex-col gap-1">
-        {meta && (
-          <span className={`inline-flex items-center text-[10px] px-1.5 py-0.5 rounded border w-fit ${meta.badge}`}>
-            {meta.label}
-          </span>
-        )}
         <div className="bg-slate-800 border border-slate-700 rounded-2xl rounded-tl-sm px-4 py-3">
           <div className="flex gap-1 items-center h-4">
             {[0, 1, 2].map((i) => (
@@ -158,21 +145,49 @@ function TypingIndicator({ model }: { model: ModelName }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function Chat() {
-  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES)
+  const [messages, setMessages] = useState<PersistentMessage[]>([])
   const [input, setInput] = useState('')
   const [selectedModel, setSelectedModel] = useState<ModelName>('auto')
   const [showModelPicker, setShowModelPicker] = useState(false)
   const [isTyping, setIsTyping] = useState(false)
+  const [loading, setLoading] = useState(true)
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const user = useAuthStore((s) => s.user)
 
-  // WebSocket (connects to /ws/chat — proxied to backend)
-  const wsUrl = typeof window !== 'undefined' ? `ws://${window.location.host}/ws/chat` : null
-  const { status: wsStatus, send } = useWebSocket(wsUrl, {
+  // Load messages from API on mount
+  const loadMessages = useCallback(async () => {
+    try {
+      const msgs = await fetchChatMessages()
+      setMessages(msgs.map(m => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        model: m.model,
+        authorNickname: m.authorNickname,
+        timestamp: m.timestamp,
+        tokens: m.tokens,
+      })))
+    } catch {
+      // If API fails, start with empty
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { loadMessages() }, [loadMessages])
+
+  // Listen for WebSocket messages to receive new chat messages
+  const wsUrl = typeof window !== 'undefined' ? `ws://${window.location.host}/ws` : null
+  useWebSocket(wsUrl, {
     onMessage: useCallback((msg: WebSocketMessage) => {
       if (msg.type === 'chat_message') {
-        const payload = msg.payload as ChatMessage
-        setMessages((prev) => [...prev, payload])
+        const payload = msg.payload as PersistentMessage
+        setMessages((prev) => {
+          // Avoid duplicates
+          if (prev.some(m => m.id === payload.id)) return prev
+          return [...prev, payload]
+        })
         setIsTyping(false)
       }
     }, []),
@@ -182,43 +197,35 @@ export function Chat() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isTyping])
 
-  const handleSend = () => {
+  const handleSend = async () => {
     const text = input.trim()
     if (!text) return
 
-    const userMsg: ChatMessage = {
-      id: `m-${Date.now()}`,
-      role: 'user',
-      content: text,
-      timestamp: new Date().toISOString(),
-    }
-
-    setMessages((prev) => [...prev, userMsg])
     setInput('')
     setIsTyping(true)
 
-    // Send over WebSocket if connected, otherwise simulate response
-    if (wsStatus === 'connected') {
-      send({
-        type: 'chat_message',
-        payload: { content: text, model: selectedModel },
-        timestamp: new Date().toISOString(),
+    try {
+      // Post user message to backend (persisted + broadcast)
+      await postChatMessage({
+        role: 'user',
+        content: text,
+        author_id: user?.id,
+        author_nickname: user?.nickname || user?.displayName || 'User',
       })
-    } else {
-      // Simulate agent response when backend is offline
-      setTimeout(() => {
-        const simulatedReply: ChatMessage = {
-          id: `m-${Date.now() + 1}`,
-          role: 'agent',
-          model: selectedModel === 'auto' ? 'sonnet' : selectedModel,
-          content: `[Offline mode] I received your message: "${text}"\n\nThe backend is not connected. Start the AgentForge server to enable live responses.`,
-          timestamp: new Date().toISOString(),
-          tokens: { input: text.split(' ').length * 2, output: 32 },
-        }
-        setMessages((prev) => [...prev, simulatedReply])
-        setIsTyping(false)
-      }, 1200)
+    } catch {
+      // If API fails, add locally
+      setMessages((prev) => [...prev, {
+        id: `m-${Date.now()}`,
+        role: 'user',
+        content: text,
+        timestamp: new Date().toISOString(),
+        authorNickname: user?.nickname || user?.displayName || 'User',
+      }])
     }
+
+    // The response will come via WebSocket from the subagent
+    // Auto-clear typing after 30s timeout
+    setTimeout(() => setIsTyping(false), 30000)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -230,43 +237,44 @@ export function Chat() {
 
   const currentModelMeta = MODEL_OPTIONS.find((m) => m.value === selectedModel)!
 
-  const StatusDot = () => (
-    <span className={`w-2 h-2 rounded-full ${
-      wsStatus === 'connected'    ? 'bg-emerald-500' :
-      wsStatus === 'connecting'   ? 'bg-yellow-500 animate-pulse' :
-      wsStatus === 'error'        ? 'bg-red-500' :
-                                    'bg-slate-600'
-    }`} />
-  )
-
   return (
     <div className="flex flex-col h-screen animate-fade-in">
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-3.5 border-b border-slate-700/80 bg-slate-900/80 backdrop-blur-sm shrink-0">
         <div>
           <h1 className="text-xl font-bold text-slate-100">Agent Chat</h1>
-          <p className="text-xs text-slate-500">Interact with AgentForge agents</p>
+          <p className="text-xs text-slate-500">Persistent chat with AgentForge agents</p>
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs text-slate-500">
-            <StatusDot />
-            {wsStatus === 'connected'  && <span className="text-emerald-400">Connected</span>}
-            {wsStatus === 'connecting' && <span className="text-yellow-400 flex items-center gap-1"><Loader2 size={10} className="animate-spin" /> Connecting</span>}
-            {wsStatus === 'error'      && <span className="text-red-400 flex items-center gap-1"><WifiOff size={10} /> Error</span>}
-            {wsStatus === 'disconnected' && <span className="text-slate-500 flex items-center gap-1"><Wifi size={10} /> Offline</span>}
-          </div>
+          <button
+            onClick={loadMessages}
+            className="p-1.5 text-slate-500 hover:text-slate-300 transition-colors"
+            title="Refresh messages"
+          >
+            <RefreshCw size={14} />
+          </button>
           <div className="text-xs text-slate-600">
-            {messages.filter((m) => m.role !== 'system').length} messages
+            {messages.length} messages
           </div>
         </div>
       </div>
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
-        {messages.map((msg) => (
-          <MessageBubble key={msg.id} msg={msg} />
-        ))}
-        {isTyping && <TypingIndicator model={selectedModel === 'auto' ? 'sonnet' : selectedModel} />}
+        {loading ? (
+          <div className="flex justify-center py-12">
+            <Loader2 size={24} className="animate-spin text-slate-500" />
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="flex justify-center py-12 text-slate-600 text-sm">
+            No messages yet. Start a conversation!
+          </div>
+        ) : (
+          messages.map((msg) => (
+            <MessageBubble key={msg.id} msg={msg} />
+          ))
+        )}
+        {isTyping && <TypingIndicator />}
         <div ref={bottomRef} />
       </div>
 
@@ -310,7 +318,7 @@ export function Chat() {
           <textarea
             ref={inputRef}
             className="flex-1 bg-transparent text-sm text-slate-200 placeholder-slate-500 resize-none focus:outline-none leading-relaxed min-h-[36px] max-h-[120px]"
-            placeholder="Ask the agent anything… (Enter to send, Shift+Enter for newline)"
+            placeholder="Ask the agent anything... (Enter to send, Shift+Enter for newline)"
             rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -331,7 +339,7 @@ export function Chat() {
           </button>
         </div>
         <p className="text-[10px] text-slate-600 mt-2 text-center">
-          Messages are processed by AI agents · Responses may not always be accurate
+          Messages are persistent and processed by AI agents
         </p>
       </div>
     </div>
