@@ -121,6 +121,51 @@ export function TaskCard({ task, onClick, onEdit, onDelete, compact = false }: T
         </div>
       )}
 
+      {/* Progress bar (in-progress tasks with subtasks) */}
+      {task.status === 'in_progress' && task.subtaskTotal > 0 && (
+        <div className="mt-2 pl-2">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[10px] text-slate-400">
+              {task.subtaskDone}/{task.subtaskTotal} subtasks
+            </span>
+            <div className="flex items-center gap-2">
+              {task.subtaskDone > 0 && task.subtaskDone < task.subtaskTotal && (() => {
+                // ETC: time elapsed so far / done subtasks * remaining subtasks
+                const elapsed = Date.now() - new Date(task.updatedAt).getTime()
+                const elapsedSinceStart = Date.now() - new Date(task.createdAt).getTime()
+                // Use time since creation as proxy for total work time
+                const msPerSubtask = elapsedSinceStart / task.subtaskDone
+                const remaining = task.subtaskTotal - task.subtaskDone
+                const etcMs = msPerSubtask * remaining
+                const mins = Math.round(etcMs / 60000)
+                const hrs = Math.floor(mins / 60)
+                const etc = hrs > 0 ? `~${hrs}h ${mins % 60}m` : `~${mins}m`
+                return <span className="text-[10px] text-slate-500">ETC {etc}</span>
+              })()}
+              <span className="text-[10px] font-mono text-slate-400">{task.progress}%</span>
+            </div>
+          </div>
+          <div className="h-1.5 bg-slate-700 rounded-full overflow-hidden">
+            <div
+              className={[
+                'h-full rounded-full transition-all duration-500',
+                task.progress >= 80 ? 'bg-emerald-500' :
+                task.progress >= 50 ? 'bg-blue-500' :
+                task.progress >= 20 ? 'bg-yellow-500' :
+                'bg-slate-500',
+              ].join(' ')}
+              style={{ width: `${task.progress}%` }}
+            />
+          </div>
+        </div>
+      )}
+      {/* Waiting for decomposition */}
+      {task.status === 'in_progress' && task.subtaskTotal === 0 && (
+        <div className="mt-2 pl-2">
+          <span className="text-[10px] text-slate-500 italic">Analyzing task...</span>
+        </div>
+      )}
+
       {/* Footer row */}
       <div className="flex items-center justify-between mt-2.5 pl-2">
         <div className="flex items-center gap-2">

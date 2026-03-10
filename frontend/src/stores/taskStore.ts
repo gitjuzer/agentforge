@@ -31,6 +31,8 @@ interface TaskStore {
   updateTask: (id: string, updates: Partial<Task>) => Promise<void>
   moveTask: (id: string, newStatus: TaskStatus) => Promise<void>
   deleteTask: (id: string) => Promise<void>
+  removeTaskLocally: (id: string) => void
+  patchTaskFromServer: (id: string) => Promise<void>
   setFilters: (filters: Partial<FilterState>) => void
   clearFilters: () => void
   fetchTasks: () => Promise<void>
@@ -70,6 +72,9 @@ export const useTaskStore = create<TaskStore>()(
               storyPoints: created.storyPoints ?? 1,
               assignedModel: created.assignee as Task['assignedModel'],
               sprintId: created.sprintId,
+              progress: created.progress ?? 0,
+              subtaskTotal: created.subtaskTotal ?? 0,
+              subtaskDone: created.subtaskDone ?? 0,
               tags: [],
               createdAt: created.createdAt,
               updatedAt: created.updatedAt,
@@ -150,6 +155,41 @@ export const useTaskStore = create<TaskStore>()(
           }
         },
 
+        removeTaskLocally: (id) =>
+          set((state) => ({ tasks: state.tasks.filter((t) => t.id !== id) })),
+
+        patchTaskFromServer: async (id) => {
+          try {
+            const serverTask = await api.fetchTask(id)
+            const mapped: Task = {
+              id: serverTask.id,
+              title: serverTask.title,
+              description: serverTask.description,
+              status: (serverTask.status ?? 'backlog') as Task['status'],
+              priority: mapPriority(serverTask.priority),
+              storyPoints: serverTask.storyPoints ?? 1,
+              assignedModel: serverTask.assignee as Task['assignedModel'],
+              sprintId: serverTask.sprintId,
+              progress: serverTask.progress ?? 0,
+              subtaskTotal: serverTask.subtaskTotal ?? 0,
+              subtaskDone: serverTask.subtaskDone ?? 0,
+              tags: [],
+              createdAt: serverTask.createdAt,
+              updatedAt: serverTask.updatedAt,
+            }
+            set((state) => {
+              const exists = state.tasks.some((t) => t.id === id)
+              if (exists) {
+                return { tasks: state.tasks.map((t) => t.id === id ? mapped : t) }
+              } else {
+                return { tasks: [mapped, ...state.tasks] }
+              }
+            })
+          } catch {
+            // Silently fail — next full sync will fix it
+          }
+        },
+
         setFilters: (filters) =>
           set((state) => ({ filters: { ...state.filters, ...filters } })),
 
@@ -169,6 +209,9 @@ export const useTaskStore = create<TaskStore>()(
               storyPoints: t.storyPoints ?? 1,
               assignedModel: t.assignee as Task['assignedModel'],
               sprintId: t.sprintId,
+              progress: t.progress ?? 0,
+              subtaskTotal: t.subtaskTotal ?? 0,
+              subtaskDone: t.subtaskDone ?? 0,
               tags: [],
               createdAt: t.createdAt,
               updatedAt: t.updatedAt,

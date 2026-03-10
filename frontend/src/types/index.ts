@@ -29,6 +29,9 @@ export interface Task {
   sprintId?: string
   assignee?: string
   assigneeId?: string
+  progress: number
+  subtaskTotal: number
+  subtaskDone: number
   tags: string[]
   createdAt: string
   updatedAt: string

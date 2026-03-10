@@ -4,27 +4,37 @@ import { useTaskStore } from '@/stores/taskStore'
 import { useSprintStore } from '@/stores/sprintStore'
 
 /**
- * Connects to the backend WebSocket and re-fetches task/sprint data
- * when mutation events are received. Debounces rapid-fire events.
+ * Connects to the backend WebSocket and applies granular updates
+ * for tasks (single-task fetch) and full re-fetch for sprints.
  */
 export function useRealtimeSync() {
   const fetchTasks = useTaskStore((s) => s.fetchTasks)
+  const patchTaskFromServer = useTaskStore((s) => s.patchTaskFromServer)
+  const removeTaskLocally = useTaskStore((s) => s.removeTaskLocally)
   const fetchSprints = useSprintStore((s) => s.fetchSprints)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const sprintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const onMessage = useCallback(
-    (msg: { type: string }) => {
-      const t = msg.type
-      if (t !== 'task_update' && t !== 'sprint_update') return
-
-      // Debounce: collapse rapid events into a single re-fetch
-      if (timerRef.current) clearTimeout(timerRef.current)
-      timerRef.current = setTimeout(() => {
-        fetchTasks()
-        fetchSprints()
-      }, 300)
+    (msg: { type: string; action?: string; id?: string }) => {
+      if (msg.type === 'task_update') {
+        const { action, id } = msg
+        if (action === 'deleted' && id) {
+          removeTaskLocally(id)
+        } else if (action === 'bulk_updated') {
+          // Bulk changes — full refetch is unavoidable
+          fetchTasks()
+        } else if (id) {
+          // created, updated, moved — fetch just this one task
+          patchTaskFromServer(id)
+        } else {
+          fetchTasks()
+        }
+      } else if (msg.type === 'sprint_update') {
+        if (sprintTimerRef.current) clearTimeout(sprintTimerRef.current)
+        sprintTimerRef.current = setTimeout(() => fetchSprints(), 300)
+      }
     },
-    [fetchTasks, fetchSprints],
+    [fetchTasks, patchTaskFromServer, removeTaskLocally, fetchSprints],
   )
 
   const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`

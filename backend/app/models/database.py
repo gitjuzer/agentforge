@@ -59,6 +59,7 @@ class Task(Base):
     parent_id: Mapped[Optional[str]] = mapped_column(Uuid, ForeignKey("tasks.id"), nullable=True)
     assignee: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     model_used: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    progress: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 

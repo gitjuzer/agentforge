@@ -119,6 +119,14 @@ async def get_task(task_id: UUID, db: DBSession, current_user: CurrentUser) -> T
     return task
 
 
+@router.get("/{task_id}/subtasks", response_model=list[TaskResponse], summary="Get subtasks")
+async def get_subtasks(task_id: UUID, db: DBSession, current_user: CurrentUser) -> list[TaskResponse]:
+    """Fetch all subtasks of a parent task."""
+    service = TaskService(db)
+    subtasks = await service.get_subtasks(task_id)
+    return subtasks
+
+
 # ---------------------------------------------------------------------------
 # Update
 # ---------------------------------------------------------------------------

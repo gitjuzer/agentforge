@@ -157,6 +157,9 @@ export interface TaskData {
 
 export interface Task extends TaskData {
   id: string;
+  progress?: number;
+  subtaskTotal?: number;
+  subtaskDone?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -173,6 +176,9 @@ interface BackendTask {
   assignee?: string;
   model_used?: string;
   parent_id?: string;
+  progress?: number;
+  subtask_total?: number;
+  subtask_done?: number;
   created_at: string;
   updated_at: string;
 }
@@ -187,6 +193,9 @@ function mapTask(t: BackendTask): Task {
     storyPoints: t.story_points,
     sprintId: t.sprint_id,
     assignee: t.assignee,
+    progress: t.progress ?? 0,
+    subtaskTotal: t.subtask_total ?? 0,
+    subtaskDone: t.subtask_done ?? 0,
     createdAt: t.created_at,
     updatedAt: t.updated_at,
   };
@@ -216,6 +225,11 @@ export async function fetchTasks(filters?: TaskFilters): Promise<Task[]> {
   // Backend returns { items: [...], total, page, page_size }
   const resp = await get<{ items: BackendTask[]; total: number }>(`/tasks/${query}`);
   return resp.items.map(mapTask);
+}
+
+export async function fetchTask(id: string): Promise<Task> {
+  const raw = await get<BackendTask>(`/tasks/${id}`);
+  return mapTask(raw);
 }
 
 export async function createTask(data: TaskData): Promise<Task> {

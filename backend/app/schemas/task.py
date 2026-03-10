@@ -23,6 +23,7 @@ class TaskUpdate(BaseModel):
     sprint_id: UUID | None = None
     assignee: str | None = None
     model_used: str | None = None
+    progress: int | None = Field(None, ge=0, le=100)
 
 
 class TaskResponse(BaseModel):
@@ -38,6 +39,9 @@ class TaskResponse(BaseModel):
     parent_id: UUID | None
     assignee: str | None
     model_used: str | None
+    progress: int
+    subtask_total: int = 0
+    subtask_done: int = 0
     created_at: datetime
     updated_at: datetime
 

@@ -153,12 +153,40 @@ class TaskService:
             stmt.offset(skip).limit(limit).order_by(Task.created_at.desc())
         )
         tasks = result.scalars().all()
-        return [TaskResponse.model_validate(t) for t in tasks], total
+        responses = [TaskResponse.model_validate(t) for t in tasks]
+        await self._enrich_list(responses)
+        return responses, total
+
+    async def _enrich_with_subtask_counts(self, resp: TaskResponse) -> TaskResponse:
+        """Add subtask_total and subtask_done counts to a task response."""
+        result = await self.db.execute(
+            select(Task.status).where(Task.parent_id == resp.id)
+        )
+        statuses = result.scalars().all()
+        if statuses:
+            resp.subtask_total = len(statuses)
+            resp.subtask_done = sum(1 for s in statuses if s == TaskStatus.DONE)
+        return resp
+
+    async def _enrich_list(self, responses: list[TaskResponse]) -> list[TaskResponse]:
+        """Enrich a list of task responses with subtask counts."""
+        for r in responses:
+            await self._enrich_with_subtask_counts(r)
+        return responses
 
     async def get_task(self, task_id: UUID) -> Optional[TaskResponse]:
         result = await self.db.execute(select(Task).where(Task.id == task_id))
         task = result.scalar_one_or_none()
-        return None if task is None else TaskResponse.model_validate(task)
+        if task is None:
+            return None
+        resp = TaskResponse.model_validate(task)
+        return await self._enrich_with_subtask_counts(resp)
+
+    async def get_subtasks(self, parent_id: UUID) -> list[TaskResponse]:
+        result = await self.db.execute(
+            select(Task).where(Task.parent_id == parent_id)
+        )
+        return [TaskResponse.model_validate(t) for t in result.scalars().all()]
 
     async def create_task(self, payload: TaskCreate) -> TaskResponse:
         """
