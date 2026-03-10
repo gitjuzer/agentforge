@@ -22,6 +22,8 @@ class BrainstormSessionUpdate(BaseModel):
 class BrainstormIdeaCreate(BaseModel):
     content: str = Field(..., min_length=1)
     source: str = Field(default="human", pattern="^(human|opus|sonnet|haiku)$")
+    author_id: Optional[str] = None
+    author_nickname: Optional[str] = None
     parent_idea_id: Optional[str] = None
 
 

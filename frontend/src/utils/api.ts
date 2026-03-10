@@ -412,6 +412,7 @@ export interface AuthUser {
   id: string;
   email: string;
   display_name: string;
+  nickname?: string;
   role: 'admin' | 'developer' | 'viewer';
   is_active: boolean;
   created_at: string;
@@ -463,6 +464,8 @@ interface BackendBrainstormIdea {
   session_id: string;
   content: string;
   source: string;
+  author_id?: string;
+  author_nickname?: string;
   round_number: number;
   votes: number;
   group_label?: string;
@@ -491,6 +494,8 @@ export interface BrainstormIdea {
   sessionId: string;
   content: string;
   source: string;
+  authorId?: string;
+  authorNickname?: string;
   roundNumber: number;
   votes: number;
   groupLabel?: string;
@@ -526,6 +531,8 @@ function mapBrainstormIdea(i: BackendBrainstormIdea): BrainstormIdea {
     sessionId: i.session_id,
     content: i.content,
     source: i.source,
+    authorId: i.author_id,
+    authorNickname: i.author_nickname,
     roundNumber: i.round_number,
     votes: i.votes,
     groupLabel: i.group_label,
@@ -558,10 +565,17 @@ export async function createBrainstormSession(data: {
   return mapBrainstormSession(resp);
 }
 
-export async function addBrainstormIdea(sessionId: string, content: string): Promise<BrainstormIdea> {
+export async function addBrainstormIdea(
+  sessionId: string,
+  content: string,
+  authorId?: string,
+  authorNickname?: string,
+): Promise<BrainstormIdea> {
   const resp = await post<BackendBrainstormIdea>(`/brainstorm/${sessionId}/ideas`, {
     content,
     source: 'human',
+    author_id: authorId,
+    author_nickname: authorNickname,
   });
   return mapBrainstormIdea(resp);
 }

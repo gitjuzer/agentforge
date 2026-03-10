@@ -101,6 +101,8 @@ def _serialize_idea(idea: BrainstormIdea) -> dict:
         "session_id": str(idea.session_id),
         "content": idea.content,
         "source": idea.source.value if isinstance(idea.source, IdeaSource) else idea.source,
+        "author_id": str(idea.author_id) if idea.author_id else None,
+        "author_nickname": idea.author_nickname,
         "round_number": idea.round_number,
         "votes": idea.votes,
         "group_label": idea.group_label,
@@ -236,6 +238,8 @@ async def add_idea(session_id: str, payload: BrainstormIdeaCreate, db: DBSession
         session_id=UUID(session_id),
         content=payload.content,
         source=IdeaSource(payload.source),
+        author_id=UUID(payload.author_id) if payload.author_id else None,
+        author_nickname=payload.author_nickname,
         round_number=session.current_round or 1,
         parent_idea_id=UUID(payload.parent_idea_id) if payload.parent_idea_id else None,
     )

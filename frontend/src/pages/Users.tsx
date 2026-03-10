@@ -125,6 +125,7 @@ function EditUserModal({ user, onClose, onSaved }: {
   onSaved: () => void
 }) {
   const [displayName, setDisplayName] = useState(user.display_name)
+  const [nickname, setNickname] = useState(user.nickname || '')
   const [role, setRole] = useState(user.role)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -138,6 +139,7 @@ function EditUserModal({ user, onClose, onSaved }: {
     try {
       const updates: Record<string, unknown> = {}
       if (displayName !== user.display_name) updates.display_name = displayName
+      if (nickname !== (user.nickname || '')) updates.nickname = nickname || null
       if (role !== user.role && !isSelf) updates.role = role
       if (Object.keys(updates).length > 0) {
         await patch(`/users/${user.id}`, updates)
@@ -175,6 +177,17 @@ function EditUserModal({ user, onClose, onSaved }: {
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             autoFocus
+          />
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-400 block mb-1">Nickname (shown in brainstorming)</label>
+          <input
+            className="input-field w-full"
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+            placeholder="Short name, e.g. Alex"
+            maxLength={50}
           />
         </div>
 

@@ -7,6 +7,7 @@ interface AuthUser {
   id: string
   email: string
   displayName: string
+  nickname?: string
   role: UserRole
   isActive: boolean
 }
@@ -32,6 +33,7 @@ function mapUser(u: api.AuthUser): AuthUser {
     id: u.id,
     email: u.email,
     displayName: u.display_name,
+    nickname: u.nickname,
     role: u.role as UserRole,
     isActive: u.is_active,
   }

@@ -55,6 +55,8 @@ class BrainstormIdea(Base):
     session_id: Mapped[str] = mapped_column(Uuid, ForeignKey("brainstorm_sessions.id"), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[IdeaSource] = mapped_column(nullable=False)
+    author_id: Mapped[Optional[str]] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
+    author_nickname: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     round_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     votes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     group_label: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)

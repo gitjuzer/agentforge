@@ -23,6 +23,7 @@ class UserResponse(BaseModel):
     id: UUID
     email: str
     display_name: str
+    nickname: str | None = None
     role: str
     is_active: bool
     created_at: datetime
@@ -30,6 +31,7 @@ class UserResponse(BaseModel):
 
 class UserUpdate(BaseModel):
     display_name: str | None = Field(None, min_length=1, max_length=255)
+    nickname: str | None = Field(None, max_length=50)
     role: str | None = Field(None, pattern="^(admin|developer|viewer)$")
     is_active: bool | None = None
 

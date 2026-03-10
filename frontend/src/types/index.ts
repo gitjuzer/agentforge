@@ -6,6 +6,7 @@ export interface AuthUser {
   id: string
   email: string
   displayName: string
+  nickname?: string
   role: UserRole
   isActive: boolean
   createdAt: string
@@ -194,6 +195,8 @@ export interface BrainstormIdea {
   sessionId: string
   content: string
   source: IdeaSource
+  authorId?: string
+  authorNickname?: string
   roundNumber: number
   votes: number
   groupLabel?: string

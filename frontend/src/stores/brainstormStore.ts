@@ -25,7 +25,7 @@ interface BrainstormState {
   fetchSessions: () => Promise<void>
   loadSession: (id: string) => Promise<void>
   createSession: (data: { title: string; topic: string; context?: string; size?: string }) => Promise<BrainstormSession>
-  addIdea: (content: string) => Promise<void>
+  addIdea: (content: string, authorId?: string, authorNickname?: string) => Promise<void>
   runAIRound: (models?: string[], focus?: string) => Promise<void>
   voteIdea: (ideaId: string, direction: 'up' | 'down') => Promise<void>
   groupIdea: (ideaId: string, groupLabel: string) => Promise<void>
@@ -68,11 +68,11 @@ export const useBrainstormStore = create<BrainstormState>((set, get) => ({
     return session
   },
 
-  addIdea: async (content: string) => {
+  addIdea: async (content: string, authorId?: string, authorNickname?: string) => {
     const { activeSession } = get()
     if (!activeSession) return
     try {
-      const idea = await addBrainstormIdea(activeSession.id, content)
+      const idea = await addBrainstormIdea(activeSession.id, content, authorId, authorNickname)
       set((s) => ({
         activeSession: s.activeSession
           ? { ...s.activeSession, ideas: [...s.activeSession.ideas, idea], ideaCount: s.activeSession.ideaCount + 1 }

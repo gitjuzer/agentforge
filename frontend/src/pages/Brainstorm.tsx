@@ -16,6 +16,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { useBrainstormStore } from '@/stores/brainstormStore'
+import { useAuthStore } from '@/stores/authStore'
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -141,9 +142,16 @@ function IdeaCard({ idea, phase, onVote, onGroup, onSelect, isSelected, existing
 
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm text-slate-300 flex-1">{idea.content}</p>
-        <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium shrink-0 ${style.bg} ${style.text}`}>
-          {style.label}
-        </span>
+        <div className="flex items-center gap-1 shrink-0">
+          {idea.source === 'human' && idea.authorNickname && (
+            <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-400 font-medium">
+              {idea.authorNickname}
+            </span>
+          )}
+          <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${style.bg} ${style.text}`}>
+            {idea.source === 'human' && idea.authorNickname ? 'Human' : style.label}
+          </span>
+        </div>
       </div>
 
       {/* Vote buttons (vote phase) */}
@@ -218,6 +226,7 @@ function SessionView() {
   const activeSession = useBrainstormStore((s) => s.activeSession)
   const isGenerating = useBrainstormStore((s) => s.isGenerating)
   const addIdea = useBrainstormStore((s) => s.addIdea)
+  const currentUser = useAuthStore((s) => s.user)
   const runAIRound = useBrainstormStore((s) => s.runAIRound)
   const voteIdea = useBrainstormStore((s) => s.voteIdea)
   const groupIdea = useBrainstormStore((s) => s.groupIdea)
@@ -255,7 +264,11 @@ function SessionView() {
 
   const handleAddIdea = () => {
     if (!newIdea.trim()) return
-    addIdea(newIdea.trim())
+    addIdea(
+      newIdea.trim(),
+      currentUser?.id,
+      currentUser?.nickname || currentUser?.displayName,
+    )
     setNewIdea('')
   }
 
