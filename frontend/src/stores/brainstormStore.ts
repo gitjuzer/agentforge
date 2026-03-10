@@ -1,19 +1,22 @@
 import { create } from 'zustand'
-import type { BrainstormSession, BrainstormSessionDetail, BrainstormIdea } from '@/utils/api'
+import type { BrainstormSession, BrainstormSessionDetail } from '@/utils/api'
 import {
   fetchBrainstormSessions,
   getBrainstormSession,
   createBrainstormSession,
   addBrainstormIdea,
   generateBrainstormIdeas,
-  voteBrainstormIdea,
   groupBrainstormIdea,
-  combineBrainstormIdeas,
   updateBrainstormSession,
   deleteBrainstormSession,
+  frameSession,
+  autoClusterSession,
+  evaluateIdea,
+  aiEvaluateSession,
+  synthesizeSession,
 } from '@/utils/api'
 
-const PHASE_ORDER = ['diverge', 'cluster', 'vote', 'combine', 'done']
+const PHASE_ORDER = ['frame', 'diverge', 'cluster', 'evaluate', 'synthesize', 'done']
 
 interface BrainstormState {
   sessions: BrainstormSession[]
@@ -25,14 +28,17 @@ interface BrainstormState {
   fetchSessions: () => Promise<void>
   loadSession: (id: string) => Promise<void>
   createSession: (data: { title: string; topic: string; context?: string; size?: string }) => Promise<BrainstormSession>
-  addIdea: (content: string, authorId?: string, authorNickname?: string) => Promise<void>
+  addIdea: (content: string, authorId?: string, authorNickname?: string, ideaType?: string, parentIdeaId?: string) => Promise<void>
   runAIRound: (models?: string[], focus?: string) => Promise<void>
-  voteIdea: (ideaId: string, direction: 'up' | 'down') => Promise<void>
   groupIdea: (ideaId: string, groupLabel: string) => Promise<void>
-  combineIdeas: (ideaIds: string[], combinedContent: string) => Promise<void>
   advancePhase: () => Promise<void>
   deleteSession: (id: string) => Promise<void>
   clearActive: () => void
+  frameSession: () => Promise<string[]>
+  autoCluster: () => Promise<void>
+  evaluateIdea: (ideaId: string, scores: { impact: number; feasibility: number; novelty: number }) => Promise<void>
+  aiEvaluate: () => Promise<void>
+  synthesize: () => Promise<void>
 }
 
 export const useBrainstormStore = create<BrainstormState>((set, get) => ({
@@ -68,11 +74,11 @@ export const useBrainstormStore = create<BrainstormState>((set, get) => ({
     return session
   },
 
-  addIdea: async (content: string, authorId?: string, authorNickname?: string) => {
+  addIdea: async (content: string, authorId?: string, authorNickname?: string, ideaType?: string, parentIdeaId?: string) => {
     const { activeSession } = get()
     if (!activeSession) return
     try {
-      const idea = await addBrainstormIdea(activeSession.id, content, authorId, authorNickname)
+      const idea = await addBrainstormIdea(activeSession.id, content, authorId, authorNickname, ideaType, parentIdeaId)
       set((s) => ({
         activeSession: s.activeSession
           ? { ...s.activeSession, ideas: [...s.activeSession.ideas, idea], ideaCount: s.activeSession.ideaCount + 1 }
@@ -105,21 +111,6 @@ export const useBrainstormStore = create<BrainstormState>((set, get) => ({
     }
   },
 
-  voteIdea: async (ideaId: string, direction: 'up' | 'down') => {
-    const { activeSession } = get()
-    if (!activeSession) return
-    try {
-      const updated = await voteBrainstormIdea(activeSession.id, ideaId, direction)
-      set((s) => ({
-        activeSession: s.activeSession
-          ? { ...s.activeSession, ideas: s.activeSession.ideas.map((i) => (i.id === ideaId ? updated : i)) }
-          : null,
-      }))
-    } catch (e) {
-      set({ error: String(e) })
-    }
-  },
-
   groupIdea: async (ideaId: string, groupLabel: string) => {
     const { activeSession } = get()
     if (!activeSession) return
@@ -128,21 +119,6 @@ export const useBrainstormStore = create<BrainstormState>((set, get) => ({
       set((s) => ({
         activeSession: s.activeSession
           ? { ...s.activeSession, ideas: s.activeSession.ideas.map((i) => (i.id === ideaId ? updated : i)) }
-          : null,
-      }))
-    } catch (e) {
-      set({ error: String(e) })
-    }
-  },
-
-  combineIdeas: async (ideaIds: string[], combinedContent: string) => {
-    const { activeSession } = get()
-    if (!activeSession) return
-    try {
-      const combined = await combineBrainstormIdeas(activeSession.id, ideaIds, combinedContent)
-      set((s) => ({
-        activeSession: s.activeSession
-          ? { ...s.activeSession, ideas: [...s.activeSession.ideas, combined], ideaCount: s.activeSession.ideaCount + 1 }
           : null,
       }))
     } catch (e) {
@@ -180,4 +156,100 @@ export const useBrainstormStore = create<BrainstormState>((set, get) => ({
   },
 
   clearActive: () => set({ activeSession: null }),
+
+  frameSession: async () => {
+    const { activeSession } = get()
+    if (!activeSession) return []
+    set({ isGenerating: true, error: null })
+    try {
+      const result = await frameSession(activeSession.id)
+      set({ isGenerating: false })
+      return result.questions
+    } catch (e) {
+      set({ isGenerating: false, error: String(e) })
+      return []
+    }
+  },
+
+  autoCluster: async () => {
+    const { activeSession } = get()
+    if (!activeSession) return
+    set({ isGenerating: true, error: null })
+    try {
+      const updatedIdeas = await autoClusterSession(activeSession.id)
+      set((s) => ({
+        isGenerating: false,
+        activeSession: s.activeSession
+          ? {
+              ...s.activeSession,
+              ideas: s.activeSession.ideas.map((idea) => {
+                const updated = updatedIdeas.find((u) => u.id === idea.id)
+                return updated ?? idea
+              }),
+            }
+          : null,
+      }))
+    } catch (e) {
+      set({ isGenerating: false, error: String(e) })
+    }
+  },
+
+  evaluateIdea: async (ideaId: string, scores: { impact: number; feasibility: number; novelty: number }) => {
+    const { activeSession } = get()
+    if (!activeSession) return
+    try {
+      const updated = await evaluateIdea(activeSession.id, ideaId, scores)
+      set((s) => ({
+        activeSession: s.activeSession
+          ? { ...s.activeSession, ideas: s.activeSession.ideas.map((i) => (i.id === ideaId ? updated : i)) }
+          : null,
+      }))
+    } catch (e) {
+      set({ error: String(e) })
+    }
+  },
+
+  aiEvaluate: async () => {
+    const { activeSession } = get()
+    if (!activeSession) return
+    set({ isGenerating: true, error: null })
+    try {
+      const updatedIdeas = await aiEvaluateSession(activeSession.id)
+      set((s) => ({
+        isGenerating: false,
+        activeSession: s.activeSession
+          ? {
+              ...s.activeSession,
+              ideas: s.activeSession.ideas.map((idea) => {
+                const updated = updatedIdeas.find((u) => u.id === idea.id)
+                return updated ?? idea
+              }),
+            }
+          : null,
+      }))
+    } catch (e) {
+      set({ isGenerating: false, error: String(e) })
+    }
+  },
+
+  synthesize: async () => {
+    const { activeSession } = get()
+    if (!activeSession) return
+    set({ isGenerating: true, error: null })
+    try {
+      const proposals = await synthesizeSession(activeSession.id)
+      set((s) => ({
+        isGenerating: false,
+        activeSession: s.activeSession
+          ? {
+              ...s.activeSession,
+              ideas: [...s.activeSession.ideas, ...proposals],
+              ideaCount: s.activeSession.ideaCount + proposals.length,
+            }
+          : null,
+      }))
+    } catch (e) {
+      set({ isGenerating: false, error: String(e) })
+    }
+  },
 }))

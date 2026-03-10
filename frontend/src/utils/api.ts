@@ -481,7 +481,11 @@ interface BackendBrainstormIdea {
   author_id?: string;
   author_nickname?: string;
   round_number: number;
-  votes: number;
+  idea_type: string;
+  impact_score: number | null;
+  feasibility_score: number | null;
+  novelty_score: number | null;
+  score_count: number;
   group_label?: string;
   is_combined: boolean;
   parent_idea_id?: string;
@@ -511,7 +515,11 @@ export interface BrainstormIdea {
   authorId?: string;
   authorNickname?: string;
   roundNumber: number;
-  votes: number;
+  ideaType: string;
+  impactScore: number | null;
+  feasibilityScore: number | null;
+  noveltyScore: number | null;
+  scoreCount: number;
   groupLabel?: string;
   isCombined: boolean;
   parentIdeaId?: string;
@@ -548,7 +556,11 @@ function mapBrainstormIdea(i: BackendBrainstormIdea): BrainstormIdea {
     authorId: i.author_id,
     authorNickname: i.author_nickname,
     roundNumber: i.round_number,
-    votes: i.votes,
+    ideaType: i.idea_type ?? 'new',
+    impactScore: i.impact_score ?? null,
+    feasibilityScore: i.feasibility_score ?? null,
+    noveltyScore: i.novelty_score ?? null,
+    scoreCount: i.score_count ?? 0,
     groupLabel: i.group_label,
     isCombined: i.is_combined,
     parentIdeaId: i.parent_idea_id,
@@ -584,12 +596,16 @@ export async function addBrainstormIdea(
   content: string,
   authorId?: string,
   authorNickname?: string,
+  ideaType?: string,
+  parentIdeaId?: string,
 ): Promise<BrainstormIdea> {
   const resp = await post<BackendBrainstormIdea>(`/brainstorm/${sessionId}/ideas`, {
     content,
     source: 'human',
     author_id: authorId,
     author_nickname: authorNickname,
+    idea_type: ideaType ?? 'new',
+    parent_idea_id: parentIdeaId,
   });
   return mapBrainstormIdea(resp);
 }
@@ -651,6 +667,34 @@ export async function updateBrainstormSession(
 
 export async function deleteBrainstormSession(id: string): Promise<void> {
   return del(`/brainstorm/${id}`);
+}
+
+export async function frameSession(sessionId: string): Promise<{ questions: string[] }> {
+  return post<{ questions: string[] }>(`/brainstorm/${sessionId}/frame`);
+}
+
+export async function autoClusterSession(sessionId: string): Promise<BrainstormIdea[]> {
+  const resp = await post<BackendBrainstormIdea[]>(`/brainstorm/${sessionId}/auto-cluster`);
+  return resp.map(mapBrainstormIdea);
+}
+
+export async function evaluateIdea(
+  sessionId: string,
+  ideaId: string,
+  scores: { impact: number; feasibility: number; novelty: number },
+): Promise<BrainstormIdea> {
+  const resp = await post<BackendBrainstormIdea>(`/brainstorm/${sessionId}/ideas/${ideaId}/evaluate`, scores);
+  return mapBrainstormIdea(resp);
+}
+
+export async function aiEvaluateSession(sessionId: string): Promise<BrainstormIdea[]> {
+  const resp = await post<BackendBrainstormIdea[]>(`/brainstorm/${sessionId}/ai-evaluate`);
+  return resp.map(mapBrainstormIdea);
+}
+
+export async function synthesizeSession(sessionId: string): Promise<BrainstormIdea[]> {
+  const resp = await post<BackendBrainstormIdea[]>(`/brainstorm/${sessionId}/synthesize`);
+  return resp.map(mapBrainstormIdea);
 }
 
 // ─── Chat Messages ──────────────────────────────────────────────────────────

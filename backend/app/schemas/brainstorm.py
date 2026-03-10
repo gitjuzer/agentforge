@@ -25,6 +25,7 @@ class BrainstormIdeaCreate(BaseModel):
     author_id: Optional[str] = None
     author_nickname: Optional[str] = None
     parent_idea_id: Optional[str] = None
+    idea_type: str = Field(default="new", pattern="^(new|build_on|generalize|combine)$")
 
 
 class BrainstormIdeaResponse(BaseModel):
@@ -39,6 +40,11 @@ class BrainstormIdeaResponse(BaseModel):
     group_label: Optional[str] = None
     is_combined: bool = False
     parent_idea_id: Optional[str] = None
+    idea_type: str = "new"
+    impact_score: Optional[float] = None
+    feasibility_score: Optional[float] = None
+    novelty_score: Optional[float] = None
+    score_count: int = 0
     created_at: str
 
 
@@ -49,6 +55,7 @@ class BrainstormSessionResponse(BaseModel):
     title: str
     topic: str
     context: Optional[str] = None
+    method: str = "brainwriting"
     phase: str
     size: str
     max_rounds: int
@@ -69,6 +76,13 @@ class GenerateIdeasRequest(BaseModel):
     focus: Optional[str] = None
 
 
+class EvaluateIdeaRequest(BaseModel):
+    """Evaluate an idea on 3 criteria (0-10 scale)."""
+    impact: float = Field(..., ge=0, le=10)
+    feasibility: float = Field(..., ge=0, le=10)
+    novelty: float = Field(..., ge=0, le=10)
+
+
 class IdeaVoteRequest(BaseModel):
     direction: str = Field(..., pattern="^(up|down)$")
 
@@ -80,3 +94,20 @@ class IdeaGroupRequest(BaseModel):
 class MergeIdeasRequest(BaseModel):
     idea_ids: list[str] = Field(..., min_length=1)
     combined_content: str = Field(..., min_length=1)
+
+
+class HMWResponse(BaseModel):
+    """Response from the frame endpoint."""
+    questions: list[str]
+    ideas_created: int
+
+
+class ClusterResponse(BaseModel):
+    """Response from the auto-cluster endpoint."""
+    clusters: dict[str, list[str]]  # label -> list of idea IDs
+    ideas_updated: int
+
+
+class SynthesizeResponse(BaseModel):
+    """Response from the synthesize endpoint."""
+    proposals: list[BrainstormIdeaResponse]

@@ -72,7 +72,7 @@ export function AgentStatusBar() {
   if (agents.length === 0) return null
 
   return (
-    <div className="flex items-center gap-3 px-4 py-1.5 bg-slate-900/90 border-b border-slate-800 text-xs overflow-x-auto">
+    <div className="flex items-center gap-3 pl-12 md:pl-4 pr-4 py-1.5 bg-slate-900/90 border-b border-slate-800 text-xs overflow-x-auto">
       <div className="flex items-center gap-1.5 text-slate-500 shrink-0">
         <Bot size={12} />
         <span className="font-medium">Agents</span>

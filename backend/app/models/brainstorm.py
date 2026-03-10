@@ -16,10 +16,11 @@ def _utcnow() -> datetime:
 
 
 class SessionPhase(str, enum.Enum):
+    FRAME = "frame"
     DIVERGE = "diverge"
     CLUSTER = "cluster"
-    VOTE = "vote"
-    COMBINE = "combine"
+    EVALUATE = "evaluate"
+    SYNTHESIZE = "synthesize"
     DONE = "done"
 
 
@@ -30,6 +31,13 @@ class IdeaSource(str, enum.Enum):
     HAIKU = "haiku"
 
 
+class IdeaType(str, enum.Enum):
+    NEW = "new"
+    BUILD_ON = "build_on"
+    GENERALIZE = "generalize"
+    COMBINE = "combine"
+
+
 class BrainstormSession(Base):
     __tablename__ = "brainstorm_sessions"
 
@@ -37,7 +45,8 @@ class BrainstormSession(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     topic: Mapped[str] = mapped_column(Text, nullable=False)
     context: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    phase: Mapped[SessionPhase] = mapped_column(default=SessionPhase.DIVERGE, nullable=False)
+    method: Mapped[str] = mapped_column(String(50), default="brainwriting", nullable=False)
+    phase: Mapped[SessionPhase] = mapped_column(default=SessionPhase.FRAME, nullable=False)
     size: Mapped[str] = mapped_column(String(20), default="medium", nullable=False)
     max_rounds: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     current_round: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -58,10 +67,15 @@ class BrainstormIdea(Base):
     author_id: Mapped[Optional[str]] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
     author_nickname: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     round_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    votes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    votes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # kept for backward compat
     group_label: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     is_combined: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     parent_idea_id: Mapped[Optional[str]] = mapped_column(Uuid, ForeignKey("brainstorm_ideas.id"), nullable=True)
+    idea_type: Mapped[str] = mapped_column(String(20), default="new", nullable=False)
+    impact_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    feasibility_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    novelty_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    score_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     session: Mapped["BrainstormSession"] = relationship(back_populates="ideas")

@@ -100,11 +100,11 @@ export function Settings() {
   }
 
   return (
-    <div className="p-6 space-y-6 animate-fade-in max-w-3xl">
+    <div className="p-4 md:p-6 space-y-6 animate-fade-in max-w-3xl">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-100">Settings</h1>
+        <div className="pl-10 md:pl-0">
+          <h1 className="text-xl md:text-2xl font-bold text-slate-100">Settings</h1>
           <p className="text-sm text-slate-400 mt-0.5">Configure models, memory, and gates</p>
         </div>
         <button onClick={handleSave} className="btn-primary gap-2">

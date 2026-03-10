@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard,
   KanbanSquare,
@@ -11,6 +12,8 @@ import {
   Zap,
   ChevronRight,
   LogOut,
+  Menu,
+  X,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -34,9 +37,11 @@ const NAV_ITEMS: NavItem[] = [
 
 export function Sidebar() {
   const { user, logout } = useAuthStore()
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const location = useLocation()
 
-  return (
-    <aside className="flex flex-col w-60 min-h-screen bg-slate-900 border-r border-slate-700/80 shrink-0">
+  const sidebarContent = (
+    <>
       {/* Logo */}
       <div className="flex items-center gap-2.5 px-4 h-14 border-b border-slate-700/80">
         <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-blue-600 shadow-lg shadow-blue-600/30">
@@ -46,6 +51,12 @@ export function Sidebar() {
         <span className="ml-auto text-[10px] font-mono bg-blue-500/20 text-blue-400 border border-blue-500/30 px-1.5 py-0.5 rounded">
           v0.1
         </span>
+        <button
+          onClick={() => setMobileOpen(false)}
+          className="md:hidden p-1 rounded text-slate-400 hover:text-slate-200"
+        >
+          <X size={16} />
+        </button>
       </div>
 
       {/* Navigation */}
@@ -58,6 +69,7 @@ export function Sidebar() {
             key={to}
             to={to}
             end={to === '/'}
+            onClick={() => setMobileOpen(false)}
             className={({ isActive }) =>
               isActive ? 'nav-item-active group' : 'nav-item group'
             }
@@ -96,6 +108,37 @@ export function Sidebar() {
           </button>
         </div>
       </div>
-    </aside>
+    </>
+  )
+
+  return (
+    <>
+      {/* Mobile hamburger button */}
+      <button
+        onClick={() => setMobileOpen(true)}
+        className="md:hidden fixed top-2 left-2 z-50 p-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:text-white"
+        aria-label="Open menu"
+      >
+        <Menu size={20} />
+      </button>
+
+      {/* Desktop sidebar */}
+      <aside className="hidden md:flex flex-col w-60 min-h-screen bg-slate-900 border-r border-slate-700/80 shrink-0">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile overlay sidebar */}
+      {mobileOpen && (
+        <>
+          <div
+            className="md:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="md:hidden fixed inset-y-0 left-0 z-50 flex flex-col w-64 bg-slate-900 border-r border-slate-700/80 shadow-2xl animate-fade-in">
+            {sidebarContent}
+          </aside>
+        </>
+      )}
+    </>
   )
 }

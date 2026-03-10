@@ -144,10 +144,10 @@ export function Metrics() {
   }
 
   return (
-    <div className="p-6 space-y-6 animate-fade-in">
+    <div className="p-4 md:p-6 space-y-6 animate-fade-in">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-slate-100">Metrics</h1>
+      <div className="pl-10 md:pl-0">
+        <h1 className="text-xl md:text-2xl font-bold text-slate-100">Metrics</h1>
         <p className="text-sm text-slate-400 mt-0.5">Live agent performance data</p>
       </div>
 

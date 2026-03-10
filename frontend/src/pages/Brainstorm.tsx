@@ -2,21 +2,23 @@ import { useEffect, useState } from 'react'
 import {
   Lightbulb,
   Plus,
-  Check,
   Trash2,
   ArrowLeft,
   Send,
   Sparkles,
   Brain,
-  Zap,
-  ThumbsUp,
-  ThumbsDown,
   Tag,
-  Merge,
   ChevronRight,
+  HelpCircle,
+  Layers,
+  BarChart3,
+  FileText,
+  Link2,
+  Star,
 } from 'lucide-react'
 import { useBrainstormStore } from '@/stores/brainstormStore'
 import { useAuthStore } from '@/stores/authStore'
+import type { BrainstormIdea } from '@/utils/api'
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -33,9 +35,41 @@ const SIZE_LABELS: Record<string, { label: string; desc: string }> = {
   large:  { label: 'Deep',     desc: 'Opus + Sonnet + Haiku · 5 rounds' },
 }
 
-const PHASES = ['diverge', 'cluster', 'vote', 'combine', 'done'] as const
+const PHASES = ['frame', 'diverge', 'cluster', 'evaluate', 'synthesize', 'done'] as const
 const PHASE_LABELS: Record<string, string> = {
-  diverge: 'Diverge', cluster: 'Cluster', vote: 'Vote', combine: 'Combine', done: 'Done',
+  frame: 'Frame', diverge: 'Diverge', cluster: 'Cluster',
+  evaluate: 'Evaluate', synthesize: 'Synthesize', done: 'Done',
+}
+
+const IDEA_TYPE_STYLES: Record<string, { bg: string; text: string; label: string }> = {
+  new:        { bg: 'bg-blue-500/15',    text: 'text-blue-400',    label: 'New' },
+  build_on:   { bg: 'bg-amber-500/15',   text: 'text-amber-400',   label: 'Build-on' },
+  generalize: { bg: 'bg-purple-500/15',  text: 'text-purple-400',  label: 'Generalize' },
+  combine:    { bg: 'bg-emerald-500/15', text: 'text-emerald-400', label: 'Combine' },
+}
+
+function scoreColor(score: number | null): string {
+  if (score === null) return 'text-slate-600'
+  if (score >= 7) return 'text-emerald-400'
+  if (score >= 4) return 'text-amber-400'
+  return 'text-red-400'
+}
+
+function scoreBgColor(score: number | null): string {
+  if (score === null) return 'bg-slate-800'
+  if (score >= 7) return 'bg-emerald-500/10'
+  if (score >= 4) return 'bg-amber-500/10'
+  return 'bg-red-500/10'
+}
+
+function combinedScore(idea: { impactScore: number | null; feasibilityScore: number | null; noveltyScore: number | null }): number | null {
+  const { impactScore, feasibilityScore, noveltyScore } = idea
+  if (impactScore === null && feasibilityScore === null && noveltyScore === null) return null
+  const impact = impactScore ?? 0
+  const feasibility = feasibilityScore ?? 0
+  const novelty = noveltyScore ?? 0
+  const count = (impactScore !== null ? 1 : 0) + (feasibilityScore !== null ? 1 : 0) + (noveltyScore !== null ? 1 : 0)
+  return count > 0 ? (impact + feasibility + novelty) / count : null
 }
 
 // ─── Create Session Modal ───────────────────────────────────────────────────
@@ -103,7 +137,7 @@ function CreateSessionModal({ onClose, onCreate }: {
 function PhaseStepper({ currentPhase }: { currentPhase: string }) {
   const currentIdx = PHASES.indexOf(currentPhase as typeof PHASES[number])
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1 flex-wrap">
       {PHASES.map((phase, i) => (
         <div key={phase} className="flex items-center">
           <div className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${
@@ -121,28 +155,39 @@ function PhaseStepper({ currentPhase }: { currentPhase: string }) {
 
 // ─── Idea Card ──────────────────────────────────────────────────────────────
 
-function IdeaCard({ idea, phase, onVote, onGroup, onSelect, isSelected, existingGroups }: {
-  idea: ReturnType<typeof useBrainstormStore>['activeSession'] extends { ideas: (infer T)[] } ? T : never
+function IdeaCard({ idea, phase, onGroup, onEvaluate, existingGroups, allIdeas }: {
+  idea: BrainstormIdea
   phase: string
-  onVote?: (dir: 'up' | 'down') => void
   onGroup?: (label: string) => void
-  onSelect?: () => void
-  isSelected?: boolean
+  onEvaluate?: (scores: { impact: number; feasibility: number; novelty: number }) => void
   existingGroups: string[]
+  allIdeas?: BrainstormIdea[]
 }) {
   const style = SOURCE_STYLES[idea.source] || SOURCE_STYLES.human
+  const typeStyle = IDEA_TYPE_STYLES[idea.ideaType] || IDEA_TYPE_STYLES.new
   const [showGroupInput, setShowGroupInput] = useState(false)
   const [groupInput, setGroupInput] = useState(idea.groupLabel || '')
+  const [localImpact, setLocalImpact] = useState(idea.impactScore ?? 5)
+  const [localFeasibility, setLocalFeasibility] = useState(idea.feasibilityScore ?? 5)
+  const [localNovelty, setLocalNovelty] = useState(idea.noveltyScore ?? 5)
+
+  const parentIdea = idea.parentIdeaId && allIdeas
+    ? allIdeas.find((i) => i.id === idea.parentIdeaId)
+    : null
+
+  const combined = combinedScore(idea)
 
   return (
-    <div className={`p-3 rounded-lg border transition-colors ${
-      isSelected ? 'border-blue-500 bg-blue-500/5' : 'border-slate-800 bg-slate-800/30 hover:border-slate-700'
-    } ${phase === 'combine' && onSelect ? 'cursor-pointer' : ''}`}
-      onClick={phase === 'combine' && onSelect ? onSelect : undefined}>
-
+    <div className={`p-3 rounded-lg border transition-colors border-slate-800 bg-slate-800/30 hover:border-slate-700`}>
+      {/* Header: type badge + source badge */}
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm text-slate-300 flex-1">{idea.content}</p>
         <div className="flex items-center gap-1 shrink-0">
+          {idea.ideaType && idea.ideaType !== 'new' && (
+            <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${typeStyle.bg} ${typeStyle.text}`}>
+              {typeStyle.label}
+            </span>
+          )}
           {idea.source === 'human' && idea.authorNickname && (
             <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-400 font-medium">
               {idea.authorNickname}
@@ -154,21 +199,11 @@ function IdeaCard({ idea, phase, onVote, onGroup, onSelect, isSelected, existing
         </div>
       </div>
 
-      {/* Vote buttons (vote phase) */}
-      {phase === 'vote' && onVote && (
-        <div className="flex items-center gap-2 mt-2">
-          <button onClick={() => onVote('up')}
-            className="p-1 rounded text-slate-500 hover:text-emerald-400 hover:bg-emerald-500/10">
-            <ThumbsUp size={12} />
-          </button>
-          <span className={`text-xs font-medium min-w-[1.5rem] text-center ${
-            idea.votes > 0 ? 'text-emerald-400' : idea.votes < 0 ? 'text-red-400' : 'text-slate-600'}`}>
-            {idea.votes > 0 ? '+' : ''}{idea.votes}
-          </span>
-          <button onClick={() => onVote('down')}
-            className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/10">
-            <ThumbsDown size={12} />
-          </button>
+      {/* Parent idea reference */}
+      {parentIdea && (
+        <div className="mt-1.5 flex items-center gap-1 text-[10px] text-slate-500">
+          <Link2 size={9} />
+          <span className="truncate">Builds on: "{parentIdea.content.slice(0, 60)}{parentIdea.content.length > 60 ? '...' : ''}"</span>
         </div>
       )}
 
@@ -199,12 +234,71 @@ function IdeaCard({ idea, phase, onVote, onGroup, onSelect, isSelected, existing
         </div>
       )}
 
-      {/* Show votes in non-vote phases too if they exist */}
-      {phase !== 'vote' && idea.votes !== 0 && (
-        <div className="mt-1.5">
-          <span className={`text-[10px] ${idea.votes > 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-            {idea.votes > 0 ? '+' : ''}{idea.votes} votes
+      {/* Evaluation sliders (evaluate phase) */}
+      {phase === 'evaluate' && onEvaluate && (
+        <div className="mt-3 space-y-2">
+          <div>
+            <div className="flex justify-between text-[10px] mb-0.5">
+              <span className="text-slate-500">Impact</span>
+              <span className={scoreColor(localImpact)}>{localImpact}</span>
+            </div>
+            <input type="range" min={0} max={10} step={1} value={localImpact}
+              onChange={(e) => setLocalImpact(Number(e.target.value))}
+              className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-500" />
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-0.5">
+              <span className="text-slate-500">Feasibility</span>
+              <span className={scoreColor(localFeasibility)}>{localFeasibility}</span>
+            </div>
+            <input type="range" min={0} max={10} step={1} value={localFeasibility}
+              onChange={(e) => setLocalFeasibility(Number(e.target.value))}
+              className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-500" />
+          </div>
+          <div>
+            <div className="flex justify-between text-[10px] mb-0.5">
+              <span className="text-slate-500">Novelty</span>
+              <span className={scoreColor(localNovelty)}>{localNovelty}</span>
+            </div>
+            <input type="range" min={0} max={10} step={1} value={localNovelty}
+              onChange={(e) => setLocalNovelty(Number(e.target.value))}
+              className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-500" />
+          </div>
+          <button
+            onClick={() => onEvaluate({ impact: localImpact, feasibility: localFeasibility, novelty: localNovelty })}
+            className="text-[10px] px-2 py-1 bg-blue-500/20 text-blue-400 rounded hover:bg-blue-500/30 w-full mt-1">
+            Save Scores
+          </button>
+        </div>
+      )}
+
+      {/* Score display (non-evaluate phases, when scores exist) */}
+      {phase !== 'evaluate' && combined !== null && (
+        <div className={`mt-2 flex items-center gap-2 text-[10px] px-2 py-1 rounded ${scoreBgColor(combined)}`}>
+          <Star size={9} className={scoreColor(combined)} />
+          <span className={scoreColor(combined)}>
+            Score: {combined.toFixed(1)}
           </span>
+          {idea.impactScore !== null && (
+            <span className="text-slate-500">I:{idea.impactScore}</span>
+          )}
+          {idea.feasibilityScore !== null && (
+            <span className="text-slate-500">F:{idea.feasibilityScore}</span>
+          )}
+          {idea.noveltyScore !== null && (
+            <span className="text-slate-500">N:{idea.noveltyScore}</span>
+          )}
+        </div>
+      )}
+
+      {/* Score display in evaluate phase (existing scores from AI) */}
+      {phase === 'evaluate' && idea.scoreCount > 0 && (
+        <div className={`mt-2 flex items-center gap-2 text-[10px] px-2 py-1 rounded ${scoreBgColor(combined)}`}>
+          <Star size={9} className={scoreColor(combined)} />
+          <span className={scoreColor(combined)}>
+            Avg: {combined !== null ? combined.toFixed(1) : '-'}
+          </span>
+          <span className="text-slate-600">({idea.scoreCount} eval{idea.scoreCount !== 1 ? 's' : ''})</span>
         </div>
       )}
 
@@ -228,16 +322,21 @@ function SessionView() {
   const addIdea = useBrainstormStore((s) => s.addIdea)
   const currentUser = useAuthStore((s) => s.user)
   const runAIRound = useBrainstormStore((s) => s.runAIRound)
-  const voteIdea = useBrainstormStore((s) => s.voteIdea)
   const groupIdea = useBrainstormStore((s) => s.groupIdea)
-  const combineIdeasAction = useBrainstormStore((s) => s.combineIdeas)
   const advancePhase = useBrainstormStore((s) => s.advancePhase)
   const clearActive = useBrainstormStore((s) => s.clearActive)
+  const frameSessionAction = useBrainstormStore((s) => s.frameSession)
+  const autoCluster = useBrainstormStore((s) => s.autoCluster)
+  const evaluateIdeaAction = useBrainstormStore((s) => s.evaluateIdea)
+  const aiEvaluate = useBrainstormStore((s) => s.aiEvaluate)
+  const synthesizeAction = useBrainstormStore((s) => s.synthesize)
 
   const [newIdea, setNewIdea] = useState('')
+  const [ideaType, setIdeaType] = useState<string>('new')
+  const [parentIdeaId, setParentIdeaId] = useState<string>('')
   const [focus, setFocus] = useState('')
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-  const [combineText, setCombineText] = useState('')
+  const [hmwQuestions, setHmwQuestions] = useState<string[]>([])
+  const [customHmw, setCustomHmw] = useState('')
 
   if (!activeSession) return null
 
@@ -250,7 +349,7 @@ function SessionView() {
   // Existing group labels for autocomplete
   const existingGroups = [...new Set(ideas.map((i) => i.groupLabel).filter(Boolean) as string[])]
 
-  // Group ideas by label for cluster/vote/combine views
+  // Group ideas by label for cluster/evaluate views
   const grouped: Record<string, typeof ideas> = {}
   const ungrouped: typeof ideas = []
   for (const idea of ideas) {
@@ -262,14 +361,27 @@ function SessionView() {
     }
   }
 
+  // Sort ideas by combined score for evaluate phase
+  const sortedIdeas = phase === 'evaluate'
+    ? [...ideas].sort((a, b) => {
+        const scoreA = combinedScore(a) ?? -1
+        const scoreB = combinedScore(b) ?? -1
+        return scoreB - scoreA
+      })
+    : ideas
+
   const handleAddIdea = () => {
     if (!newIdea.trim()) return
     addIdea(
       newIdea.trim(),
       currentUser?.id,
       currentUser?.nickname || currentUser?.displayName,
+      ideaType,
+      parentIdeaId || undefined,
     )
     setNewIdea('')
+    setIdeaType('new')
+    setParentIdeaId('')
   }
 
   const handleGenerate = () => {
@@ -277,24 +389,21 @@ function SessionView() {
     setFocus('')
   }
 
-  const toggleSelect = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+  const handleFrame = async () => {
+    const questions = await frameSessionAction()
+    if (questions.length > 0) {
+      setHmwQuestions(questions)
+    }
   }
 
-  const handleCombine = () => {
-    if (!combineText.trim() || selectedIds.size === 0) return
-    combineIdeasAction([...selectedIds], combineText.trim())
-    setSelectedIds(new Set())
-    setCombineText('')
+  const handleAddHmw = () => {
+    if (!customHmw.trim()) return
+    setHmwQuestions((prev) => [...prev, customHmw.trim()])
+    setCustomHmw('')
   }
 
   return (
-    <div className="p-6 space-y-4 animate-fade-in">
+    <div className="p-4 md:p-6 space-y-4 animate-fade-in">
       {/* Header */}
       <div className="flex items-start gap-4">
         <button onClick={clearActive} className="p-2 rounded-lg hover:bg-slate-800 text-slate-400 mt-0.5">
@@ -308,7 +417,7 @@ function SessionView() {
       </div>
 
       {/* Phase stepper */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-2">
         <PhaseStepper currentPhase={phase} />
         {canAdvance && (
           <button onClick={advancePhase}
@@ -319,130 +428,374 @@ function SessionView() {
         )}
       </div>
 
-      {/* Phase-specific controls */}
-      {phase === 'diverge' && (
-        <div className="flex gap-2">
-          <input className="input-field flex-1" value={newIdea}
-            onChange={(e) => setNewIdea(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleAddIdea()}
-            placeholder="Add a short idea (one sentence)..." />
-          <button onClick={handleAddIdea} disabled={!newIdea.trim()} className="btn-primary px-3">
-            <Send size={14} />
-          </button>
-          <input className="input-field w-40 text-xs" value={focus}
-            onChange={(e) => setFocus(e.target.value)}
-            placeholder="AI focus (optional)" />
-          <button onClick={handleGenerate}
-            disabled={roundsLeft <= 0 || isGenerating}
-            className="btn-primary flex items-center gap-1.5">
-            {isGenerating ? (
-              <><span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />Generating...</>
-            ) : (
-              <><Sparkles size={14} />AI Round ({roundsLeft})</>
-            )}
-          </button>
+      {/* ─── Frame Phase ─── */}
+      {phase === 'frame' && (
+        <div className="space-y-4">
+          <div className="card border-blue-500/20">
+            <div className="flex items-center gap-2 mb-3">
+              <HelpCircle size={16} className="text-blue-400" />
+              <h3 className="text-sm font-medium text-slate-200">Frame the Problem</h3>
+            </div>
+            <p className="text-sm text-slate-400 mb-4">
+              Generate "How Might We..." questions to reframe the topic into actionable directions.
+            </p>
+            <button onClick={handleFrame} disabled={isGenerating}
+              className="btn-primary flex items-center gap-1.5">
+              {isGenerating ? (
+                <><span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />Generating...</>
+              ) : (
+                <><Sparkles size={14} />Generate HMW Questions</>
+              )}
+            </button>
+          </div>
+
+          {/* Custom HMW input */}
+          <div className="flex gap-2">
+            <input className="input-field flex-1" value={customHmw}
+              onChange={(e) => setCustomHmw(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleAddHmw()}
+              placeholder="Add your own 'How Might We...' question" />
+            <button onClick={handleAddHmw} disabled={!customHmw.trim()} className="btn-primary px-3">
+              <Plus size={14} />
+            </button>
+          </div>
+
+          {/* HMW question cards */}
+          {hmwQuestions.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {hmwQuestions.map((q, i) => (
+                <div key={i} className="p-4 rounded-lg border border-blue-500/20 bg-blue-500/5">
+                  <div className="flex items-start gap-2">
+                    <HelpCircle size={14} className="text-blue-400 mt-0.5 shrink-0" />
+                    <p className="text-sm text-slate-200">{q}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {hmwQuestions.length === 0 && (
+            <div className="text-center py-12 text-slate-500">
+              <HelpCircle size={40} className="mx-auto mb-3 opacity-30" />
+              <p>No HMW questions yet. Generate them or add your own.</p>
+            </div>
+          )}
         </div>
       )}
 
-      {phase === 'combine' && (
-        <div className="flex gap-2 items-end">
-          <div className="flex-1">
-            <p className="text-xs text-slate-500 mb-1">Select ideas to combine, then write a merged proposal:</p>
+      {/* ─── Diverge Phase (Brainwriting) ─── */}
+      {phase === 'diverge' && (
+        <>
+          <div className="flex flex-col md:flex-row gap-2">
+            <div className="flex gap-2 flex-1">
+              <input className="input-field flex-1" value={newIdea}
+                onChange={(e) => setNewIdea(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleAddIdea()}
+                placeholder="Add a short idea (one sentence)..." />
+              <select className="input-field w-28 text-xs" value={ideaType}
+                onChange={(e) => setIdeaType(e.target.value)}>
+                <option value="new">New</option>
+                <option value="build_on">Build-on</option>
+                <option value="generalize">Generalize</option>
+                <option value="combine">Combine</option>
+              </select>
+              {(ideaType === 'build_on' || ideaType === 'generalize') && (
+                <select className="input-field w-40 text-xs" value={parentIdeaId}
+                  onChange={(e) => setParentIdeaId(e.target.value)}>
+                  <option value="">Parent idea...</option>
+                  {ideas.map((idea) => (
+                    <option key={idea.id} value={idea.id}>
+                      {idea.content.slice(0, 40)}{idea.content.length > 40 ? '...' : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button onClick={handleAddIdea} disabled={!newIdea.trim()} className="btn-primary px-3">
+                <Send size={14} />
+              </button>
+            </div>
             <div className="flex gap-2">
-              <input className="input-field flex-1" value={combineText}
-                onChange={(e) => setCombineText(e.target.value)}
-                placeholder="Write combined proposal..." />
-              <button onClick={handleCombine}
-                disabled={selectedIds.size === 0 || !combineText.trim()}
-                className="btn-primary flex items-center gap-1.5">
-                <Merge size={14} />Combine ({selectedIds.size})
+              <input className="input-field w-40 text-xs" value={focus}
+                onChange={(e) => setFocus(e.target.value)}
+                placeholder="AI focus (optional)" />
+              <button onClick={handleGenerate}
+                disabled={roundsLeft <= 0 || isGenerating}
+                className="btn-primary flex items-center gap-1.5 whitespace-nowrap">
+                {isGenerating ? (
+                  <><span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />Generating...</>
+                ) : (
+                  <><Sparkles size={14} />AI Brainwriting ({roundsLeft})</>
+                )}
               </button>
             </div>
           </div>
-        </div>
+
+          {/* Round indicator */}
+          {activeSession.currentRound > 0 && (
+            <div className="text-xs text-slate-500">
+              Round {activeSession.currentRound} of {activeSession.maxRounds}
+            </div>
+          )}
+
+          {ideas.length === 0 ? (
+            <div className="text-center py-16 text-slate-500">
+              <Brain size={40} className="mx-auto mb-3 opacity-30" />
+              <p>No ideas yet. Add yours or run an AI brainwriting round.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+              {ideas.map((idea) => (
+                <IdeaCard key={idea.id} idea={idea} phase={phase} existingGroups={existingGroups} allIdeas={activeSession.ideas} />
+              ))}
+            </div>
+          )}
+        </>
       )}
 
-      {/* Ideas display */}
-      {ideas.length === 0 && combinedIdeas.length === 0 ? (
-        <div className="text-center py-16 text-slate-500">
-          <Brain size={40} className="mx-auto mb-3 opacity-30" />
-          <p>No ideas yet. Add yours or run an AI round.</p>
-        </div>
-      ) : (phase === 'diverge') ? (
-        /* Diverge: flat grid of all ideas */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
-          {ideas.map((idea) => (
-            <IdeaCard key={idea.id} idea={idea} phase={phase} existingGroups={existingGroups} />
-          ))}
-        </div>
-      ) : (
-        /* Cluster/Vote/Combine: grouped view */
-        <div className="space-y-6">
-          {Object.entries(grouped)
-            .sort(([, a], [, b]) => {
-              const aVotes = a.reduce((s, i) => s + i.votes, 0)
-              const bVotes = b.reduce((s, i) => s + i.votes, 0)
-              return bVotes - aVotes
-            })
-            .map(([label, groupIdeas]) => (
-            <div key={label}>
-              <div className="flex items-center gap-2 mb-2">
-                <Tag size={12} className="text-indigo-400" />
-                <span className="text-sm font-medium text-indigo-400">{label}</span>
-                <div className="flex-1 h-px bg-slate-800" />
-                <span className="text-xs text-slate-600">
-                  {groupIdeas.length} ideas · {groupIdeas.reduce((s, i) => s + i.votes, 0)} votes
-                </span>
+      {/* ─── Cluster Phase ─── */}
+      {phase === 'cluster' && (
+        <>
+          <div className="flex gap-2">
+            <button onClick={autoCluster} disabled={isGenerating}
+              className="btn-primary flex items-center gap-1.5">
+              {isGenerating ? (
+                <><span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />Clustering...</>
+              ) : (
+                <><Layers size={14} />AI Auto-Cluster</>
+              )}
+            </button>
+          </div>
+
+          <div className="space-y-6">
+            {Object.entries(grouped)
+              .sort(([, a], [, b]) => b.length - a.length)
+              .map(([label, groupIdeas]) => (
+              <div key={label}>
+                <div className="flex items-center gap-2 mb-2">
+                  <Tag size={12} className="text-indigo-400" />
+                  <span className="text-sm font-medium text-indigo-400">{label}</span>
+                  <div className="flex-1 h-px bg-slate-800" />
+                  <span className="text-xs text-slate-600">{groupIdeas.length} ideas</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                  {groupIdeas.map((idea) => (
+                    <IdeaCard key={idea.id} idea={idea} phase={phase}
+                      onGroup={(label) => groupIdea(idea.id, label)}
+                      existingGroups={existingGroups}
+                      allIdeas={activeSession.ideas} />
+                  ))}
+                </div>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
-                {groupIdeas
-                  .sort((a, b) => b.votes - a.votes)
-                  .map((idea) => (
-                  <IdeaCard key={idea.id} idea={idea} phase={phase}
-                    onVote={(dir) => voteIdea(idea.id, dir)}
-                    onGroup={(label) => groupIdea(idea.id, label)}
-                    onSelect={() => toggleSelect(idea.id)}
-                    isSelected={selectedIds.has(idea.id)}
-                    existingGroups={existingGroups} />
-                ))}
+            ))}
+
+            {ungrouped.length > 0 && (
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="text-sm font-medium text-slate-500">Ungrouped</span>
+                  <div className="flex-1 h-px bg-slate-800" />
+                  <span className="text-xs text-slate-600">{ungrouped.length} ideas</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                  {ungrouped.map((idea) => (
+                    <IdeaCard key={idea.id} idea={idea} phase={phase}
+                      onGroup={(label) => groupIdea(idea.id, label)}
+                      existingGroups={existingGroups}
+                      allIdeas={activeSession.ideas} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {ideas.length === 0 && (
+            <div className="text-center py-16 text-slate-500">
+              <Layers size={40} className="mx-auto mb-3 opacity-30" />
+              <p>No ideas to cluster. Go back and add some ideas first.</p>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ─── Evaluate Phase ─── */}
+      {phase === 'evaluate' && (
+        <>
+          <div className="flex gap-2">
+            <button onClick={aiEvaluate} disabled={isGenerating}
+              className="btn-primary flex items-center gap-1.5">
+              {isGenerating ? (
+                <><span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />Evaluating...</>
+              ) : (
+                <><BarChart3 size={14} />AI Evaluate</>
+              )}
+            </button>
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <span>Score each idea on Impact, Feasibility, and Novelty (0-10)</span>
+            </div>
+          </div>
+
+          {sortedIdeas.length === 0 ? (
+            <div className="text-center py-16 text-slate-500">
+              <BarChart3 size={40} className="mx-auto mb-3 opacity-30" />
+              <p>No ideas to evaluate.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {sortedIdeas.map((idea) => (
+                <IdeaCard key={idea.id} idea={idea} phase={phase}
+                  onEvaluate={(scores) => evaluateIdeaAction(idea.id, scores)}
+                  existingGroups={existingGroups}
+                  allIdeas={activeSession.ideas} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ─── Synthesize Phase ─── */}
+      {phase === 'synthesize' && (
+        <>
+          <div className="flex gap-2">
+            <button onClick={synthesizeAction} disabled={isGenerating}
+              className="btn-primary flex items-center gap-1.5">
+              {isGenerating ? (
+                <><span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />Synthesizing...</>
+              ) : (
+                <><FileText size={14} />Generate Proposals</>
+              )}
+            </button>
+          </div>
+
+          {/* Synthesized proposals */}
+          {combinedIdeas.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 mb-2">
+                <FileText size={14} className="text-blue-400" />
+                <span className="text-sm font-medium text-blue-400">Proposals</span>
+                <div className="flex-1 h-px bg-slate-800" />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {combinedIdeas.map((proposal) => {
+                  const proposalScore = combinedScore(proposal)
+                  return (
+                    <div key={proposal.id} className="p-5 rounded-lg border border-blue-500/30 bg-blue-500/5">
+                      <p className="text-sm text-slate-200 leading-relaxed">{proposal.content}</p>
+                      {proposalScore !== null && (
+                        <div className={`mt-3 flex items-center gap-2 text-xs px-2 py-1 rounded ${scoreBgColor(proposalScore)}`}>
+                          <Star size={10} className={scoreColor(proposalScore)} />
+                          <span className={scoreColor(proposalScore)}>Score: {proposalScore.toFixed(1)}</span>
+                        </div>
+                      )}
+                      {proposal.parentIdeaId && (
+                        <div className="mt-2 text-[10px] text-slate-500 flex items-center gap-1">
+                          <Link2 size={9} />
+                          <span>Based on top-scoring ideas</span>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             </div>
-          ))}
+          )}
 
-          {ungrouped.length > 0 && (
-            <div>
+          {/* Source ideas (collapsed) */}
+          {ideas.length > 0 && (
+            <div className="mt-6">
               <div className="flex items-center gap-2 mb-2">
-                <span className="text-sm font-medium text-slate-500">Ungrouped</span>
+                <span className="text-sm font-medium text-slate-500">Source Ideas ({ideas.length})</span>
                 <div className="flex-1 h-px bg-slate-800" />
-                <span className="text-xs text-slate-600">{ungrouped.length} ideas</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
-                {ungrouped.map((idea) => (
+                {[...ideas]
+                  .sort((a, b) => (combinedScore(b) ?? -1) - (combinedScore(a) ?? -1))
+                  .map((idea) => (
                   <IdeaCard key={idea.id} idea={idea} phase={phase}
-                    onVote={(dir) => voteIdea(idea.id, dir)}
-                    onGroup={(label) => groupIdea(idea.id, label)}
-                    onSelect={() => toggleSelect(idea.id)}
-                    isSelected={selectedIds.has(idea.id)}
-                    existingGroups={existingGroups} />
+                    existingGroups={existingGroups}
+                    allIdeas={activeSession.ideas} />
                 ))}
               </div>
             </div>
           )}
 
-          {/* Combined proposals */}
+          {combinedIdeas.length === 0 && ideas.length === 0 && (
+            <div className="text-center py-16 text-slate-500">
+              <FileText size={40} className="mx-auto mb-3 opacity-30" />
+              <p>No ideas or proposals yet.</p>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ─── Done Phase ─── */}
+      {phase === 'done' && (
+        <div className="space-y-6">
+          {/* Summary stats */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="card text-center">
+              <p className="text-2xl font-bold text-slate-100">{ideas.length}</p>
+              <p className="text-xs text-slate-500 mt-1">Ideas Generated</p>
+            </div>
+            <div className="card text-center">
+              <p className="text-2xl font-bold text-slate-100">{combinedIdeas.length}</p>
+              <p className="text-xs text-slate-500 mt-1">Proposals</p>
+            </div>
+            <div className="card text-center">
+              <p className="text-2xl font-bold text-slate-100">{existingGroups.length}</p>
+              <p className="text-xs text-slate-500 mt-1">Clusters</p>
+            </div>
+            <div className="card text-center">
+              <p className="text-2xl font-bold text-slate-100">{activeSession.currentRound}</p>
+              <p className="text-xs text-slate-500 mt-1">Rounds</p>
+            </div>
+          </div>
+
+          {/* Top proposals */}
           {combinedIdeas.length > 0 && (
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <Merge size={12} className="text-blue-400" />
-                <span className="text-sm font-medium text-blue-400">Proposals</span>
+              <div className="flex items-center gap-2 mb-3">
+                <FileText size={14} className="text-blue-400" />
+                <span className="text-sm font-medium text-blue-400">Final Proposals</span>
                 <div className="flex-1 h-px bg-slate-800" />
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {combinedIdeas.map((idea) => (
-                  <div key={idea.id} className="p-4 rounded-lg border border-blue-500/30 bg-blue-500/5">
-                    <p className="text-sm text-slate-200">{idea.content}</p>
-                  </div>
-                ))}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {combinedIdeas
+                  .sort((a, b) => (combinedScore(b) ?? -1) - (combinedScore(a) ?? -1))
+                  .map((proposal) => {
+                    const proposalScore = combinedScore(proposal)
+                    return (
+                      <div key={proposal.id} className="p-5 rounded-lg border border-blue-500/30 bg-blue-500/5">
+                        <p className="text-sm text-slate-200 leading-relaxed">{proposal.content}</p>
+                        {proposalScore !== null && (
+                          <div className={`mt-3 flex items-center gap-2 text-xs px-2 py-1 rounded ${scoreBgColor(proposalScore)}`}>
+                            <Star size={10} className={scoreColor(proposalScore)} />
+                            <span className={scoreColor(proposalScore)}>Score: {proposalScore.toFixed(1)}</span>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+              </div>
+            </div>
+          )}
+
+          {/* Top scored ideas */}
+          {ideas.filter((i) => combinedScore(i) !== null).length > 0 && (
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <Star size={14} className="text-amber-400" />
+                <span className="text-sm font-medium text-amber-400">Top Scored Ideas</span>
+                <div className="flex-1 h-px bg-slate-800" />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                {[...ideas]
+                  .filter((i) => combinedScore(i) !== null)
+                  .sort((a, b) => (combinedScore(b) ?? 0) - (combinedScore(a) ?? 0))
+                  .slice(0, 8)
+                  .map((idea) => (
+                    <IdeaCard key={idea.id} idea={idea} phase={phase}
+                      existingGroups={existingGroups}
+                      allIdeas={activeSession.ideas} />
+                  ))}
               </div>
             </div>
           )}
@@ -473,11 +826,11 @@ export function Brainstorm() {
   if (activeSession) return <SessionView />
 
   return (
-    <div className="p-6 space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-100">Brainstorm</h1>
-          <p className="text-sm text-slate-400 mt-0.5">Diverge → Cluster → Vote → Combine</p>
+    <div className="p-4 md:p-6 space-y-6 animate-fade-in">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="pl-10 md:pl-0">
+          <h1 className="text-xl md:text-2xl font-bold text-slate-100">Brainstorm</h1>
+          <p className="text-sm text-slate-400 mt-0.5">Frame &rarr; Diverge &rarr; Cluster &rarr; Evaluate &rarr; Synthesize</p>
         </div>
         <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-1.5">
           <Plus size={14} /> New Session

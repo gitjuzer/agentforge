@@ -129,18 +129,20 @@ export function TaskCard({ task, onClick, onEdit, onDelete, compact = false }: T
               {task.subtaskDone}/{task.subtaskTotal} subtasks
             </span>
             <div className="flex items-center gap-2">
-              {task.subtaskDone > 0 && task.subtaskDone < task.subtaskTotal && (() => {
-                // ETC: time elapsed so far / done subtasks * remaining subtasks
-                const elapsed = Date.now() - new Date(task.updatedAt).getTime()
-                const elapsedSinceStart = Date.now() - new Date(task.createdAt).getTime()
-                // Use time since creation as proxy for total work time
-                const msPerSubtask = elapsedSinceStart / task.subtaskDone
+              {task.subtaskDone < task.subtaskTotal && (() => {
                 const remaining = task.subtaskTotal - task.subtaskDone
-                const etcMs = msPerSubtask * remaining
-                const mins = Math.round(etcMs / 60000)
-                const hrs = Math.floor(mins / 60)
-                const etc = hrs > 0 ? `~${hrs}h ${mins % 60}m` : `~${mins}m`
-                return <span className="text-[10px] text-slate-500">ETC {etc}</span>
+                if (task.subtaskDone > 0) {
+                  // Real ETC: elapsed time / completed subtasks * remaining
+                  const elapsedMs = Date.now() - new Date(task.createdAt).getTime()
+                  const msPerSubtask = elapsedMs / task.subtaskDone
+                  const etcMs = msPerSubtask * remaining
+                  const mins = Math.round(etcMs / 60000)
+                  const hrs = Math.floor(mins / 60)
+                  const etc = hrs > 0 ? `~${hrs}h ${mins % 60}m` : `~${mins}m`
+                  return <span className="text-[10px] text-slate-500">ETC {etc}</span>
+                }
+                // No subtasks done yet — estimate based on remaining count
+                return <span className="text-[10px] text-slate-500">{remaining} steps left</span>
               })()}
               <span className="text-[10px] font-mono text-slate-400">{task.progress}%</span>
             </div>

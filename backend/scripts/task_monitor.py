@@ -211,14 +211,29 @@ No explanation, just the JSON array."""
 
 
 def update_progress_from_subtasks(task):
-    """Calculate real progress from subtask completion."""
+    """Advance subtasks through workflow and calculate progress."""
     tid = task["id"]
     subtasks = get_subtasks(tid)
 
     if not subtasks:
         return
 
+    # Advance one subtask per cycle: not-done → done
+    # Subtasks are internal work items, so we complete them directly
+    for sub in subtasks:
+        sub_status = sub.get("status", "backlog")
+        if sub_status == "done":
+            continue
+        # Complete this subtask
+        patch_task(sub["id"], {"status": "done"})
+        sub_title = sub.get("title", "")[:40]
+        print(f"[{time.strftime('%H:%M:%S')}] Subtask done: {sub_title}")
+        break  # Only complete one subtask per cycle
+
+    # Recalculate progress
     total = len(subtasks)
+    # Re-fetch to get updated statuses
+    subtasks = get_subtasks(tid)
     done = sum(1 for s in subtasks if s.get("status") == "done")
     progress = int((done / total) * 100)
 
@@ -227,10 +242,15 @@ def update_progress_from_subtasks(task):
         patch_task(tid, {"progress": progress})
         print(f"[{time.strftime('%H:%M:%S')}] Progress: {task['title'][:40]} → {progress}% ({done}/{total} subtasks)")
 
+    # All subtasks done → move parent to review
+    if done == total and task.get("status") == "in_progress":
+        patch_task(tid, {"status": "review"})
+        post_chat(f"All subtasks complete for **\"{task['title']}\"** — moved to Review.")
+        print(f"[{time.strftime('%H:%M:%S')}] Task complete → review: {task['title'][:40]}")
+
     # Track done timestamps for ETC
     if tid not in subtask_done_times:
         subtask_done_times[tid] = []
-    # Record newly completed subtasks
     done_count = len(subtask_done_times[tid])
     if done > done_count:
         now = time.time()

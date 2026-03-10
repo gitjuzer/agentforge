@@ -332,13 +332,13 @@ export function TaskBoard() {
   return (
     <div className="flex flex-col h-full animate-fade-in">
       {/* Toolbar */}
-      <div className="flex items-center gap-3 px-6 py-4 border-b border-slate-700/80 bg-slate-900/80 backdrop-blur-sm">
-        <div>
-          <h1 className="text-xl font-bold text-slate-100">Task Board</h1>
+      <div className="flex flex-col md:flex-row md:items-center gap-3 px-4 md:px-6 py-3 md:py-4 border-b border-slate-700/80 bg-slate-900/80 backdrop-blur-sm">
+        <div className="pl-10 md:pl-0">
+          <h1 className="text-lg md:text-xl font-bold text-slate-100">Task Board</h1>
           <p className="text-xs text-slate-500">Sprint 1 · Drag cards to update status</p>
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="md:ml-auto flex items-center gap-2 flex-wrap">
           {/* Search */}
           <div className="relative">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
@@ -434,7 +434,7 @@ export function TaskBoard() {
             <p className="text-red-400">Error: {error}</p>
           </div>
         ) : (
-          <div className="flex gap-4 p-6 h-full min-w-max">
+          <div className="flex gap-4 p-4 md:p-6 h-full min-w-max">
             {COLUMNS.map((col) => (
               <KanbanColumn
                 key={col.status}
