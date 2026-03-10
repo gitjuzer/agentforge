@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Users as UsersIcon, Shield, Code2, Eye, Trash2 } from 'lucide-react'
-import { fetchUsers, AuthUser } from '@/utils/api'
+import { Users as UsersIcon, Shield, Code2, Eye, Trash2, Plus, Pencil, X } from 'lucide-react'
+import { fetchUsers, AuthUser, register } from '@/utils/api'
 import { useAuthStore } from '@/stores/authStore'
 import { del, patch } from '@/utils/api'
 
@@ -10,10 +10,208 @@ const ROLE_STYLES: Record<string, { icon: typeof Shield; color: string; bg: stri
   viewer:    { icon: Eye,    color: 'text-slate-400',   bg: 'bg-slate-500/15' },
 }
 
+// ─── Add User Modal ─────────────────────────────────────────────────────────
+
+function AddUserModal({ onClose, onCreated }: {
+  onClose: () => void
+  onCreated: () => void
+}) {
+  const [email, setEmail] = useState('')
+  const [displayName, setDisplayName] = useState('')
+  const [password, setPassword] = useState('')
+  const [role, setRole] = useState('developer')
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!email || !displayName || !password) return
+    setSaving(true)
+    setError(null)
+    try {
+      // Register creates the user
+      const resp = await register({ email, password, display_name: displayName })
+      // If role isn't developer (default), update it
+      if (role !== 'developer') {
+        await patch(`/users/${resp.user.id}`, { role })
+      }
+      onCreated()
+      onClose()
+    } catch (e: any) {
+      setError(e?.message || String(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+      <form onSubmit={handleSubmit} className="card w-full max-w-md mx-4 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-slate-100">Add User</h2>
+          <button type="button" onClick={onClose} className="p-1 text-slate-500 hover:text-slate-300">
+            <X size={16} />
+          </button>
+        </div>
+
+        {error && <p className="text-xs text-red-400 bg-red-500/10 px-3 py-2 rounded">{error}</p>}
+
+        <div>
+          <label className="text-xs text-slate-400 block mb-1">Display Name</label>
+          <input
+            className="input-field w-full"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            placeholder="Jane Smith"
+            autoFocus
+          />
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-400 block mb-1">Email</label>
+          <input
+            type="email"
+            className="input-field w-full"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="jane@agentforge.dev"
+          />
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-400 block mb-1">Password</label>
+          <input
+            type="password"
+            className="input-field w-full"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Min 8 characters"
+          />
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-400 block mb-1">Role</label>
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            className="input-field w-full"
+          >
+            <option value="admin">Admin</option>
+            <option value="developer">Developer</option>
+            <option value="viewer">Viewer</option>
+          </select>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+          <button
+            type="submit"
+            disabled={!email || !displayName || !password || password.length < 8 || saving}
+            className="btn-primary"
+          >
+            {saving ? 'Creating...' : 'Create User'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+// ─── Edit User Modal ────────────────────────────────────────────────────────
+
+function EditUserModal({ user, onClose, onSaved }: {
+  user: AuthUser
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [displayName, setDisplayName] = useState(user.display_name)
+  const [role, setRole] = useState(user.role)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const currentUser = useAuthStore((s) => s.user)
+  const isSelf = currentUser?.id === user.id
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      const updates: Record<string, unknown> = {}
+      if (displayName !== user.display_name) updates.display_name = displayName
+      if (role !== user.role && !isSelf) updates.role = role
+      if (Object.keys(updates).length > 0) {
+        await patch(`/users/${user.id}`, updates)
+      }
+      onSaved()
+      onClose()
+    } catch (e: any) {
+      setError(e?.message || String(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+      <form onSubmit={handleSubmit} className="card w-full max-w-md mx-4 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-slate-100">Edit User</h2>
+          <button type="button" onClick={onClose} className="p-1 text-slate-500 hover:text-slate-300">
+            <X size={16} />
+          </button>
+        </div>
+
+        {error && <p className="text-xs text-red-400 bg-red-500/10 px-3 py-2 rounded">{error}</p>}
+
+        <div>
+          <label className="text-xs text-slate-400 block mb-1">Email</label>
+          <p className="text-sm text-slate-500 px-3 py-2 bg-slate-800/50 rounded">{user.email}</p>
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-400 block mb-1">Display Name</label>
+          <input
+            className="input-field w-full"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            autoFocus
+          />
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-400 block mb-1">Role</label>
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            disabled={isSelf}
+            className="input-field w-full disabled:opacity-50"
+          >
+            <option value="admin">Admin</option>
+            <option value="developer">Developer</option>
+            <option value="viewer">Viewer</option>
+          </select>
+          {isSelf && <p className="text-[10px] text-slate-600 mt-1">Cannot change your own role</p>}
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+          <button type="submit" disabled={saving} className="btn-primary">
+            {saving ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+// ─── Main Page ──────────────────────────────────────────────────────────────
+
 export function Users() {
   const [users, setUsers] = useState<AuthUser[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [showAddModal, setShowAddModal] = useState(false)
+  const [editingUser, setEditingUser] = useState<AuthUser | null>(null)
   const currentUser = useAuthStore((s) => s.user)
 
   const loadUsers = async () => {
@@ -32,15 +230,6 @@ export function Users() {
   useEffect(() => {
     loadUsers()
   }, [])
-
-  const handleRoleChange = async (userId: string, newRole: string) => {
-    try {
-      await patch(`/users/${userId}`, { role: newRole })
-      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: newRole as AuthUser['role'] } : u)))
-    } catch (e) {
-      setError(String(e))
-    }
-  }
 
   const handleToggleActive = async (userId: string, isActive: boolean) => {
     try {
@@ -82,9 +271,14 @@ export function Users() {
 
   return (
     <div className="p-6 space-y-6 animate-fade-in">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-100">Users</h1>
-        <p className="text-sm text-slate-400 mt-0.5">{users.length} users</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-100">Users</h1>
+          <p className="text-sm text-slate-400 mt-0.5">{users.length} users</p>
+        </div>
+        <button onClick={() => setShowAddModal(true)} className="btn-primary flex items-center gap-1.5">
+          <Plus size={14} /> Add User
+        </button>
       </div>
 
       <div className="card overflow-hidden">
@@ -121,16 +315,10 @@ export function Users() {
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <select
-                      value={user.role}
-                      onChange={(e) => handleRoleChange(user.id, e.target.value)}
-                      disabled={isSelf}
-                      className="text-xs px-2 py-1 rounded bg-slate-800 border border-slate-700 text-slate-300 disabled:opacity-50"
-                    >
-                      <option value="admin">Admin</option>
-                      <option value="developer">Developer</option>
-                      <option value="viewer">Viewer</option>
-                    </select>
+                    <span className={`text-xs px-2 py-1 rounded font-medium ${roleStyle.bg} ${roleStyle.color}`}>
+                      <RoleIcon size={10} className="inline mr-1" />
+                      {user.role}
+                    </span>
                   </td>
                   <td className="px-4 py-3">
                     <button
@@ -149,14 +337,24 @@ export function Users() {
                     {new Date(user.created_at).toLocaleDateString()}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {!isSelf && (
+                    <div className="flex items-center justify-end gap-1">
                       <button
-                        onClick={() => handleDelete(user.id, user.display_name)}
-                        className="p-1.5 rounded text-slate-600 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                        onClick={() => setEditingUser(user)}
+                        className="p-1.5 rounded text-slate-600 hover:text-blue-400 hover:bg-blue-500/10 transition-colors"
+                        title="Edit user"
                       >
-                        <Trash2 size={14} />
+                        <Pencil size={14} />
                       </button>
-                    )}
+                      {!isSelf && (
+                        <button
+                          onClick={() => handleDelete(user.id, user.display_name)}
+                          className="p-1.5 rounded text-slate-600 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                          title="Delete user"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               )
@@ -164,6 +362,14 @@ export function Users() {
           </tbody>
         </table>
       </div>
+
+      {showAddModal && (
+        <AddUserModal onClose={() => setShowAddModal(false)} onCreated={loadUsers} />
+      )}
+
+      {editingUser && (
+        <EditUserModal user={editingUser} onClose={() => setEditingUser(null)} onSaved={loadUsers} />
+      )}
     </div>
   )
 }
