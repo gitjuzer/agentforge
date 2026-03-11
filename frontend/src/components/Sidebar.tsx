@@ -7,6 +7,7 @@ import {
   Lightbulb,
   MessageSquare,
   BarChart3,
+  Database,
   Users,
   Settings,
   Zap,
@@ -39,6 +40,7 @@ export function Sidebar() {
     { label: 'Brainstorm', to: '/brainstorm',  icon: Lightbulb },
     { label: 'Chat',       to: '/chat',        icon: MessageSquare },
     { label: 'Metrics',    to: '/metrics',     icon: BarChart3 },
+    { label: 'Memory',     to: '/memory',      icon: Database },
     ...(user?.role === 'admin' ? [{ label: 'Users', to: '/users', icon: Users }] : []),
     { label: 'Settings',   to: '/settings',    icon: Settings },
   ]

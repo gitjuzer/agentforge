@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import {
   TrendingUp, Database, AlertTriangle, Loader2,
-  CheckCircle2, Clock, Zap, Users, Lightbulb, Activity, Eye,
+  CheckCircle2, Clock, Zap, Users, Lightbulb, Activity, Eye, DollarSign,
 } from 'lucide-react'
 import {
   fetchDashboardMetrics,
@@ -437,6 +437,47 @@ export function Metrics() {
               )
             })}
           </div>
+        </div>
+      )}
+
+      {/* Cost History */}
+      {modelMetrics && (
+        <div className="card">
+          <h2 className="section-title flex items-center gap-2 mb-4">
+            <DollarSign size={16} className="text-emerald-400" />
+            Cost History
+          </h2>
+          {modelMetrics.costHistory.length === 0 ? (
+            <p className="text-slate-500 text-sm">No cost data yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-slate-500 border-b border-slate-700/60">
+                    <th className="text-left pb-2 pr-4 font-medium">Date</th>
+                    <th className="text-right pb-2 px-4 font-medium text-purple-400">Opus ($)</th>
+                    <th className="text-right pb-2 px-4 font-medium text-amber-400">Sonnet ($)</th>
+                    <th className="text-right pb-2 px-4 font-medium text-emerald-400">Haiku ($)</th>
+                    <th className="text-right pb-2 pl-4 font-medium text-slate-300">Total ($)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {modelMetrics.costHistory.map((entry) => {
+                    const total = entry.opus + entry.sonnet + entry.haiku
+                    return (
+                      <tr key={entry.date} className="border-b border-slate-700/30 hover:bg-slate-700/20 transition-colors">
+                        <td className="py-2 pr-4 text-slate-400 whitespace-nowrap">{entry.date}</td>
+                        <td className="py-2 px-4 text-right font-mono text-purple-300">{entry.opus.toFixed(4)}</td>
+                        <td className="py-2 px-4 text-right font-mono text-amber-300">{entry.sonnet.toFixed(4)}</td>
+                        <td className="py-2 px-4 text-right font-mono text-emerald-300">{entry.haiku.toFixed(4)}</td>
+                        <td className="py-2 pl-4 text-right font-mono text-slate-200 font-semibold">{total.toFixed(4)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

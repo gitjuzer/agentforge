@@ -8,6 +8,7 @@ import { Metrics } from '@/pages/Metrics'
 import { Settings } from '@/pages/Settings'
 import { SprintsPage } from '@/pages/Sprints'
 import { Brainstorm } from '@/pages/Brainstorm'
+import { Memory } from '@/pages/Memory'
 import { Users } from '@/pages/Users'
 import { Login } from '@/pages/Login'
 import { Register } from '@/pages/Register'
@@ -84,6 +85,7 @@ function App() {
               <Route path="/brainstorm" element={<AuthGuard><Brainstorm /></AuthGuard>} />
               <Route path="/chat"     element={<AuthGuard><Chat /></AuthGuard>} />
               <Route path="/metrics"  element={<AuthGuard><Metrics /></AuthGuard>} />
+              <Route path="/memory"   element={<AuthGuard><Memory /></AuthGuard>} />
               <Route path="/users"    element={<AuthGuard><Users /></AuthGuard>} />
               <Route path="/settings" element={<AuthGuard><Settings /></AuthGuard>} />
             </Routes>
