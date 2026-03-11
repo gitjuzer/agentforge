@@ -48,7 +48,9 @@ export function AgentStatusBar() {
   }, [fetchAgents])
 
   // Also listen to WebSocket for instant updates
-  const wsUrl = typeof window !== 'undefined' ? `ws://${window.location.host}/ws` : null
+  const wsUrl = typeof window !== 'undefined'
+    ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`
+    : null
   useWebSocket(wsUrl, {
     onMessage: useCallback((msg: WebSocketMessage) => {
       if (msg.type === 'agent_status') {

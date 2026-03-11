@@ -4,16 +4,17 @@ import type { Task, TaskStatus, TaskPriority, FilterState } from '@/types'
 import * as api from '../utils/api'
 
 // Backend sends priority as integer; map to frontend string
+// Backend: 1=critical (highest), 2=high, 3=medium, 4=low, 5=low
 function mapPriority(p: string | number | undefined): TaskPriority {
   if (typeof p === 'string') {
     if (['low', 'medium', 'high', 'critical'].includes(p)) return p as TaskPriority
   }
   const n = typeof p === 'number' ? p : 3
-  if (n <= 1) return 'low'
-  if (n <= 2) return 'medium'
+  if (n <= 1) return 'critical'
+  if (n <= 2) return 'high'
   if (n <= 3) return 'medium'
-  if (n <= 4) return 'high'
-  return 'critical'
+  if (n <= 4) return 'low'
+  return 'low'
 }
 
 // ─── Store Interface ──────────────────────────────────────────────────────────

@@ -178,7 +178,9 @@ export function Chat() {
   useEffect(() => { loadMessages() }, [loadMessages])
 
   // Listen for WebSocket messages to receive new chat messages
-  const wsUrl = typeof window !== 'undefined' ? `ws://${window.location.host}/ws` : null
+  const wsUrl = typeof window !== 'undefined'
+    ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`
+    : null
   useWebSocket(wsUrl, {
     onMessage: useCallback((msg: WebSocketMessage) => {
       if (msg.type === 'chat_message') {

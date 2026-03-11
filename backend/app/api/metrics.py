@@ -143,6 +143,8 @@ async def dashboard_metrics(db: DBSession) -> dict:
 
     active_sprint: Sprint | None = None
     for sprint in all_sprints:
+        if sprint.start_date is None or sprint.end_date is None:
+            continue
         start = _ensure_tz(sprint.start_date)
         end = _ensure_tz(sprint.end_date)
         if start <= now <= end:

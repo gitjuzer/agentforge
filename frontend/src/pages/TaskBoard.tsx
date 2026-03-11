@@ -25,34 +25,25 @@ const COLUMNS: Column[] = [
 
 function AddTaskModal({
   defaultStatus,
-  onSave,
   onClose,
 }: {
   defaultStatus: TaskStatus
-  onSave: (task: Task) => void
   onClose: () => void
 }) {
+  const createTask = useTaskStore((s) => s.createTask)
   const [title, setTitle] = useState('')
   const [priority, setPriority] = useState<TaskPriority>('medium')
   const [model, setModel] = useState<ModelName>('auto')
   const [points, setPoints] = useState(2)
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!title.trim()) return
-    const now = new Date().toISOString()
-    onSave({
-      id: `task-${Date.now()}`,
+    await createTask({
       title: title.trim(),
       status: defaultStatus,
       priority,
       storyPoints: points,
-      assignedModel: model,
-      tags: [],
-      createdAt: now,
-      updatedAt: now,
-      progress: 0,
-      subtaskTotal: 0,
-      subtaskDone: 0,
+      assignee: model,
     })
     onClose()
   }
@@ -297,9 +288,8 @@ function KanbanColumn({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function TaskBoard() {
-  const getTasksByStatus = useTaskStore((s) => s.getTasksByStatus)
+  const getFilteredTasks = useTaskStore((s) => s.getFilteredTasks)
   const moveTask = useTaskStore((s) => s.moveTask)
-  const createTask = useTaskStore((s) => s.createTask)
   const updateTask = useTaskStore((s) => s.updateTask)
   const deleteTask = useTaskStore((s) => s.deleteTask)
   const fetchTasks = useTaskStore((s) => s.fetchTasks)
@@ -442,7 +432,7 @@ export function TaskBoard() {
               <KanbanColumn
                 key={col.status}
                 column={col}
-                tasks={getTasksByStatus(col.status)}
+                tasks={getFilteredTasks().filter((t) => t.status === col.status)}
                 onMoveTask={(id, status) => { moveTask(id, status) }}
                 onAddTask={handleAddTask}
                 onEditTask={handleEditTask}
@@ -457,17 +447,6 @@ export function TaskBoard() {
       {addModal && (
         <AddTaskModal
           defaultStatus={addModal}
-          onSave={(task) => {
-            createTask({
-              title: task.title,
-              description: task.description,
-              status: task.status,
-              priority: task.priority,
-              storyPoints: task.storyPoints,
-              assignee: task.assignedModel,
-              sprintId: task.sprintId,
-            })
-          }}
           onClose={() => setAddModal(null)}
         />
       )}
