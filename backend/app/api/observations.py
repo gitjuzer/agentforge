@@ -176,11 +176,11 @@ async def observation_stats(db: DBSession) -> dict:
     recent = [_serialize(obs) for obs in recent_result.scalars().all()]
 
     return {
-        "total": total,
+        "total_observations": total,
         "by_type": by_type,
         "by_model": by_model,
         "by_topic": by_topic,
-        "recent": recent,
+        "recent_observations": recent,
     }
 
 
