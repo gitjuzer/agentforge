@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Milestone, CalendarDays, Target, ChevronRight, X, Play, CheckCircle } from 'lucide-react'
+import { Milestone, CalendarDays, Target, ChevronRight, X, Play, CheckCircle, Pencil, Trash2 } from 'lucide-react'
 import { useTaskStore } from '@/stores/taskStore'
 import { useSprintStore } from '@/stores/sprintStore'
+import type { Sprint } from '@/utils/api'
 
 const STATUS_STYLES: Record<string, string> = {
   planning:  'badge-slate',
@@ -10,6 +11,93 @@ const STATUS_STYLES: Record<string, string> = {
   review:    'badge-purple',
   completed: 'badge-green',
   done:      'badge-green',
+}
+
+// ─── Edit Sprint Modal ────────────────────────────────────────────────────────
+
+function EditSprintModal({ sprint, onClose }: { sprint: Sprint; onClose: () => void }) {
+  const updateSprint = useSprintStore((s) => s.updateSprint)
+  const [name, setName] = useState(sprint.name)
+  const [goal, setGoal] = useState(sprint.goal ?? '')
+  const [startDate, setStartDate] = useState(sprint.startDate ?? '')
+  const [endDate, setEndDate] = useState(sprint.endDate ?? '')
+  const [saving, setSaving] = useState(false)
+
+  const handleSave = async () => {
+    if (!name.trim()) return
+    setSaving(true)
+    await updateSprint(sprint.id, {
+      name: name.trim(),
+      description: goal.trim() || undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+    })
+    setSaving(false)
+    onClose()
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in">
+      <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="text-base font-semibold text-slate-100">Edit Sprint</h2>
+          <button onClick={onClose} className="btn-ghost p-1.5"><X size={16} /></button>
+        </div>
+
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1.5">Sprint Name</label>
+            <input
+              autoFocus
+              className="input-field"
+              placeholder="e.g. Sprint 4"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSave()}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1.5">Goal</label>
+            <input
+              className="input-field"
+              placeholder="What is the sprint goal?"
+              value={goal}
+              onChange={(e) => setGoal(e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">Start Date</label>
+              <input
+                type="date"
+                className="input-field text-xs"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">End Date</label>
+              <input
+                type="date"
+                className="input-field text-xs"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex gap-2 mt-6">
+          <button onClick={handleSave} disabled={saving} className="btn-primary flex-1">
+            {saving ? 'Saving...' : 'Save Changes'}
+          </button>
+          <button onClick={onClose} className="btn-secondary">Cancel</button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 // ─── Create Sprint Modal ──────────────────────────────────────────────────────
@@ -111,8 +199,19 @@ export function SprintsPage() {
   const fetchSprints = useSprintStore((s) => s.fetchSprints)
   const startSprintAction = useSprintStore((s) => s.startSprint)
   const completeSprintAction = useSprintStore((s) => s.completeSprint)
+  const deleteSprintAction = useSprintStore((s) => s.deleteSprint)
 
   const [showCreate, setShowCreate] = useState(false)
+  const [editingSprint, setEditingSprint] = useState<Sprint | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+
+  const handleDelete = async (id: string) => {
+    setDeletingId(id)
+    await deleteSprintAction(id)
+    setDeletingId(null)
+    setConfirmDeleteId(null)
+  }
 
   useEffect(() => {
     fetchSprints()
@@ -194,6 +293,38 @@ export function SprintsPage() {
                   }}>
                     View Board <ChevronRight size={12} />
                   </button>
+                  <button
+                    className="btn-ghost p-1.5 text-slate-400 hover:text-slate-200"
+                    title="Edit sprint"
+                    onClick={() => setEditingSprint(sprint)}
+                  >
+                    <Pencil size={13} />
+                  </button>
+                  {confirmDeleteId === sprint.id ? (
+                    <div className="flex items-center gap-1">
+                      <button
+                        className="btn-ghost gap-1 text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10"
+                        disabled={deletingId === sprint.id}
+                        onClick={() => handleDelete(sprint.id)}
+                      >
+                        {deletingId === sprint.id ? 'Deleting...' : 'Confirm'}
+                      </button>
+                      <button
+                        className="btn-ghost text-xs text-slate-400"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      className="btn-ghost p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-500/10"
+                      title="Delete sprint"
+                      onClick={() => setConfirmDeleteId(sprint.id)}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -255,6 +386,7 @@ export function SprintsPage() {
       </div>
 
       {showCreate && <CreateSprintModal onClose={() => setShowCreate(false)} />}
+      {editingSprint && <EditSprintModal sprint={editingSprint} onClose={() => setEditingSprint(null)} />}
     </div>
   )
 }

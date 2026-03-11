@@ -24,6 +24,7 @@ interface TaskStore {
   filters: FilterState
   isLoading: boolean
   error: string | null
+  lastMoveError: string | null
 
   // Actions
   setTasks: (tasks: Task[]) => void
@@ -32,6 +33,7 @@ interface TaskStore {
   updateTask: (id: string, updates: Partial<Task>) => Promise<void>
   moveTask: (id: string, newStatus: TaskStatus) => Promise<void>
   deleteTask: (id: string) => Promise<void>
+  clearMoveError: () => void
   removeTaskLocally: (id: string) => void
   patchTaskFromServer: (id: string) => Promise<void>
   setFilters: (filters: Partial<FilterState>) => void
@@ -53,6 +55,7 @@ export const useTaskStore = create<TaskStore>()(
         filters: {},
         isLoading: false,
         error: null,
+        lastMoveError: null,
 
         setTasks: (tasks) => set({ tasks }),
 
@@ -147,9 +150,12 @@ export const useTaskStore = create<TaskStore>()(
             await api.moveTask(id, newStatus)
           } catch (err) {
             // Rollback on failure
-            set({ tasks: previousTasks, error: err instanceof Error ? err.message : 'Failed to move task' })
+            const message = err instanceof Error ? err.message : 'Failed to move task'
+            set({ tasks: previousTasks, lastMoveError: message })
           }
         },
+
+        clearMoveError: () => set({ lastMoveError: null }),
 
         deleteTask: async (id) => {
           const previousTasks = get().tasks

@@ -9,6 +9,7 @@ interface SprintStore {
   fetchSprints: () => Promise<void>
   createSprint: (data: api.SprintData) => Promise<api.Sprint | null>
   updateSprint: (id: string, data: Partial<api.SprintData>) => Promise<api.Sprint | null>
+  deleteSprint: (id: string) => Promise<void>
   startSprint: (id: string) => Promise<void>
   completeSprint: (id: string) => Promise<void>
 }
@@ -52,6 +53,15 @@ export const useSprintStore = create<SprintStore>()(
         } catch (err) {
           set({ error: err instanceof Error ? err.message : 'Failed to update sprint' });
           return null;
+        }
+      },
+
+      deleteSprint: async (id: string) => {
+        try {
+          await api.deleteSprint(id);
+          set((s) => ({ sprints: s.sprints.filter((sp) => sp.id !== id) }));
+        } catch (err) {
+          set({ error: err instanceof Error ? err.message : 'Failed to delete sprint' });
         }
       },
 

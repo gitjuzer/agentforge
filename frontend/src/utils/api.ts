@@ -334,6 +334,10 @@ export async function updateSprint(id: string, data: Partial<SprintData>): Promi
   return mapSprint(raw);
 }
 
+export async function deleteSprint(id: string): Promise<void> {
+  return del(`/sprints/${id}`);
+}
+
 export async function startSprint(id: string): Promise<Sprint> {
   const raw = await post<BackendSprint>(`/sprints/${id}/start`, {});
   return mapSprint(raw);
@@ -421,6 +425,35 @@ export async function searchMemory(
     memory_type: type,
     top_k: topK ?? 5,
   });
+}
+
+export interface MemoryCreateData {
+  content: string;
+  memory_type: string;
+  relevance_score?: number;
+}
+
+// Backend response for a stored memory entry
+interface BackendMemoryResponse {
+  id: string;
+  memory_type: string;
+  content: string;
+  relevance_score: number;
+  created_at: string;
+  accessed_at: string;
+  access_count: number;
+}
+
+export async function createMemory(data: MemoryCreateData): Promise<BackendMemoryResponse> {
+  return post<BackendMemoryResponse>('/memory/', {
+    content: data.content,
+    memory_type: data.memory_type,
+    relevance_score: data.relevance_score ?? 0.5,
+  });
+}
+
+export async function deleteMemory(id: string): Promise<void> {
+  return del(`/memory/${id}`);
 }
 
 /**

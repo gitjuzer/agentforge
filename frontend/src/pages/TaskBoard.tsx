@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Plus, Filter, Search, X, ChevronDown } from 'lucide-react'
 import { TaskCard } from '@/components/TaskCard'
 import { useTaskStore } from '@/stores/taskStore'
@@ -34,6 +34,7 @@ function AddTaskModal({
   const createTask = useTaskStore((s) => s.createTask)
   const sprints = useSprintStore((s) => s.sprints)
   const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
   const [priority, setPriority] = useState<TaskPriority>('medium')
   const [model, setModel] = useState<ModelName>('auto')
   const [points, setPoints] = useState(2)
@@ -43,6 +44,7 @@ function AddTaskModal({
     if (!title.trim()) return
     await createTask({
       title: title.trim(),
+      description: description.trim() || undefined,
       status: defaultStatus,
       priority,
       storyPoints: points,
@@ -70,6 +72,16 @@ function AddTaskModal({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSave()}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1.5">Description <span className="text-slate-600">(optional)</span></label>
+            <textarea
+              className="input-field min-h-[72px] resize-y"
+              placeholder="Add a description..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
             />
           </div>
 
@@ -326,6 +338,8 @@ export function TaskBoard() {
   const fetchTasks = useTaskStore((s) => s.fetchTasks)
   const isLoading = useTaskStore((s) => s.isLoading)
   const error = useTaskStore((s) => s.error)
+  const lastMoveError = useTaskStore((s) => s.lastMoveError)
+  const clearMoveError = useTaskStore((s) => s.clearMoveError)
   const filters = useTaskStore((s) => s.filters)
   const setFilters = useTaskStore((s) => s.setFilters)
   const clearFilters = useTaskStore((s) => s.clearFilters)
@@ -335,12 +349,25 @@ export function TaskBoard() {
   const [addModal, setAddModal] = useState<TaskStatus | null>(null)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [showFilters, setShowFilters] = useState(false)
+  const moveErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     fetchTasks()
     fetchSprints()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Auto-dismiss move error banner after 3 seconds
+  useEffect(() => {
+    if (lastMoveError) {
+      if (moveErrorTimerRef.current) clearTimeout(moveErrorTimerRef.current)
+      moveErrorTimerRef.current = setTimeout(() => clearMoveError(), 3000)
+    }
+    return () => {
+      if (moveErrorTimerRef.current) clearTimeout(moveErrorTimerRef.current)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastMoveError])
 
   const handleAddTask = (status: TaskStatus) => setAddModal(status)
   const handleEditTask = (task: Task) => setEditingTask(task)
@@ -404,6 +431,17 @@ export function TaskBoard() {
           </button>
         </div>
       </div>
+
+      {/* Move error banner */}
+      {lastMoveError && (
+        <div className="flex items-center gap-2 px-6 py-2 bg-red-500/15 border-b border-red-500/30 text-red-300 text-xs">
+          <span className="font-medium">Invalid move:</span>
+          <span>{lastMoveError}</span>
+          <button onClick={clearMoveError} className="ml-auto text-red-400 hover:text-red-200 transition-colors">
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {/* Filter bar */}
       {showFilters && (

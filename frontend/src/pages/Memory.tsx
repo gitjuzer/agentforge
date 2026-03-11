@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Database, Search, Loader2 } from 'lucide-react'
-import { fetchMemoryStats, searchMemory } from '@/utils/api'
+import { Database, Search, Loader2, Plus, Trash2, X } from 'lucide-react'
+import { fetchMemoryStats, searchMemory, createMemory, deleteMemory } from '@/utils/api'
 import type { MemoryStats, MemorySearchResult } from '@/utils/api'
 
 const TYPE_COLORS: Record<string, string> = {
@@ -26,10 +26,24 @@ export function Memory() {
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
 
-  useEffect(() => {
+  // Add memory form state
+  const [showAddForm, setShowAddForm] = useState(false)
+  const [newContent, setNewContent] = useState('')
+  const [newType, setNewType] = useState('short_term')
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+
+  // Delete state
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  function refreshStats() {
     fetchMemoryStats()
       .then(setStats)
       .catch(() => {/* ignore */})
+  }
+
+  useEffect(() => {
+    refreshStats()
   }, [])
 
   async function handleSearch() {
@@ -51,13 +65,103 @@ export function Memory() {
     if (e.key === 'Enter') handleSearch()
   }
 
+  async function handleCreate() {
+    if (!newContent.trim()) return
+    setCreating(true)
+    setCreateError(null)
+    try {
+      await createMemory({ content: newContent.trim(), memory_type: newType })
+      setNewContent('')
+      setNewType('short_term')
+      setShowAddForm(false)
+      refreshStats()
+    } catch {
+      setCreateError('Failed to create memory entry. Please try again.')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!window.confirm('Delete this memory entry? This cannot be undone.')) return
+    setDeletingId(id)
+    try {
+      await deleteMemory(id)
+      setResults((prev) => prev.filter((r) => r.id !== id))
+      refreshStats()
+    } catch {
+      // ignore — entry may already be gone
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   return (
     <div className="p-6 space-y-6 animate-fade-in">
       {/* Header */}
       <div className="flex items-center gap-3">
         <Database size={22} className="text-blue-400" />
-        <h1 className="section-title">Memory Browser</h1>
+        <h1 className="section-title flex-1">Memory Browser</h1>
+        <button
+          onClick={() => { setShowAddForm((v) => !v); setCreateError(null) }}
+          className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition-colors"
+        >
+          <Plus size={15} />
+          Add Memory
+        </button>
       </div>
+
+      {/* Add Memory Form */}
+      {showAddForm && (
+        <div className="card p-4 space-y-3 border border-blue-500/30">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-semibold text-slate-300">New Memory Entry</p>
+            <button
+              onClick={() => { setShowAddForm(false); setCreateError(null) }}
+              className="text-slate-500 hover:text-slate-300 transition-colors"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <textarea
+            className="input-field w-full resize-none text-sm"
+            rows={3}
+            placeholder="Memory content..."
+            value={newContent}
+            onChange={(e) => setNewContent(e.target.value)}
+          />
+
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-slate-400">Type</label>
+              <select
+                className="input-field text-sm py-1"
+                value={newType}
+                onChange={(e) => setNewType(e.target.value)}
+              >
+                <option value="short_term">Short-term</option>
+                <option value="long_term">Long-term</option>
+                <option value="episodic">Episodic</option>
+                <option value="semantic">Semantic</option>
+              </select>
+            </div>
+
+            <button
+              onClick={handleCreate}
+              disabled={creating || !newContent.trim()}
+              className="ml-auto flex items-center gap-2 px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-colors"
+            >
+              {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+              {creating ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+
+          {createError && (
+            <p className="text-xs text-red-400">{createError}</p>
+          )}
+        </div>
+      )}
 
       {/* Stats */}
       {stats && (
@@ -175,6 +279,17 @@ export function Memory() {
                 <span className="ml-auto text-xs text-slate-600">
                   {new Date(entry.timestamp).toLocaleString()}
                 </span>
+                <button
+                  onClick={() => handleDelete(entry.id)}
+                  disabled={deletingId === entry.id}
+                  title="Delete memory entry"
+                  className="p-1 text-slate-600 hover:text-red-400 disabled:opacity-40 transition-colors rounded"
+                >
+                  {deletingId === entry.id
+                    ? <Loader2 size={14} className="animate-spin" />
+                    : <Trash2 size={14} />
+                  }
+                </button>
               </div>
               <p className="text-sm text-slate-300 leading-relaxed">{entry.content}</p>
             </div>
