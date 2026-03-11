@@ -8,8 +8,10 @@ import {
   fetchSkillMatrix,
   fetchMemoryStats,
   fetchObservationStats,
+  fetchModelMetrics,
+  triggerCalibration,
 } from '../utils/api'
-import type { DashboardMetrics, SkillMatrixEntry, MemoryStats, ObservationStats } from '../utils/api'
+import type { DashboardMetrics, SkillMatrixEntry, MemoryStats, ObservationStats, ModelMetricsData, ModelMetricsResponse } from '../utils/api'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -135,6 +137,9 @@ export function Metrics() {
   const [skillsError, setSkillsError] = useState<string | null>(null)
   const [memoryError, setMemoryError] = useState<string | null>(null)
   const [obsStats, setObsStats] = useState<ObservationStats | null>(null)
+  const [modelMetrics, setModelMetrics] = useState<ModelMetricsResponse | null>(null)
+  const [calibrating, setCalibrating] = useState(false)
+  const [calibrateStatus, setCalibrateStatus] = useState<'idle' | 'success' | 'error'>('idle')
 
   const loadMetrics = useCallback(() => {
     fetchDashboardMetrics()
@@ -170,6 +175,28 @@ export function Metrics() {
     fetchObservationStats(24)
       .then(setObsStats)
       .catch(() => { /* endpoint may not exist yet */ })
+  }, [])
+
+  useEffect(() => {
+    fetchModelMetrics()
+      .then(setModelMetrics)
+      .catch(() => { /* endpoint may not exist yet */ })
+  }, [])
+
+  const handleCalibrate = useCallback(async () => {
+    setCalibrating(true)
+    setCalibrateStatus('idle')
+    try {
+      await triggerCalibration({})
+      const fresh = await fetchSkillMatrix()
+      setSkillEntries(fresh)
+      setCalibrateStatus('success')
+    } catch {
+      setCalibrateStatus('error')
+    } finally {
+      setCalibrating(false)
+      setTimeout(() => setCalibrateStatus('idle'), 3000)
+    }
   }, [])
 
   const skillMatrix = buildSkillMatrix(skillEntries)
@@ -331,6 +358,67 @@ export function Metrics() {
         </div>
       </div>
 
+      {/* Model Performance */}
+      {modelMetrics && modelMetrics.models.length > 0 && (
+        <div className="card">
+          <h2 className="section-title flex items-center gap-2 mb-4">
+            <Activity size={16} className="text-purple-400" />
+            Model Performance
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {modelMetrics.models.map((m: ModelMetricsData) => {
+              const isOpus = m.model.includes('opus')
+              const isSonnet = m.model.includes('sonnet')
+              const isHaiku = m.model.includes('haiku')
+              const accent = isOpus
+                ? { border: 'border-purple-500/40', badge: 'bg-purple-500/20 text-purple-300', bar: 'bg-purple-500' }
+                : isSonnet
+                  ? { border: 'border-amber-500/40', badge: 'bg-amber-500/20 text-amber-300', bar: 'bg-amber-500' }
+                  : isHaiku
+                    ? { border: 'border-emerald-500/40', badge: 'bg-emerald-500/20 text-emerald-300', bar: 'bg-emerald-500' }
+                    : { border: 'border-slate-600', badge: 'bg-slate-500/20 text-slate-300', bar: 'bg-slate-500' }
+              const shortName = m.model.split('/').pop() ?? m.model
+              return (
+                <div key={m.model} className={`bg-slate-700/40 rounded-lg p-4 border ${accent.border}`}>
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${accent.badge}`}>
+                      {shortName}
+                    </span>
+                  </div>
+                  <div className="space-y-2 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Tasks</span>
+                      <span className="font-mono text-slate-200">{m.totalTasks}</span>
+                    </div>
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-slate-400">Success</span>
+                      <div className="flex items-center gap-2">
+                        <div className="w-16 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full ${accent.bar}`} style={{ width: `${m.successRate}%` }} />
+                        </div>
+                        <span className="font-mono text-slate-200">{m.successRate.toFixed(1)}%</span>
+                      </div>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Avg Latency</span>
+                      <span className="font-mono text-slate-200">{m.avgLatencyMs < 1000 ? `${Math.round(m.avgLatencyMs)}ms` : `${(m.avgLatencyMs / 1000).toFixed(1)}s`}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Cost</span>
+                      <span className="font-mono text-slate-200">${m.totalCost.toFixed(4)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Tokens</span>
+                      <span className="font-mono text-slate-200">{m.totalTokens.toLocaleString()}</span>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Agent Activity */}
       <div className="card">
         <h2 className="section-title flex items-center gap-2 mb-4">
@@ -376,10 +464,30 @@ export function Metrics() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {/* Skill heatmap */}
         <div className="card">
-          <h2 className="section-title flex items-center gap-2 mb-4">
-            <TrendingUp size={16} className="text-blue-400" />
-            Skill Heatmap
-          </h2>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="section-title flex items-center gap-2">
+              <TrendingUp size={16} className="text-blue-400" />
+              Skill Heatmap
+            </h2>
+            <button
+              onClick={handleCalibrate}
+              disabled={calibrating}
+              className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors disabled:opacity-60 ${
+                calibrateStatus === 'success'
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : calibrateStatus === 'error'
+                    ? 'bg-red-500/20 text-red-300'
+                    : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+              }`}
+            >
+              {calibrating ? (
+                <Loader2 size={12} className="animate-spin" />
+              ) : calibrateStatus === 'success' ? (
+                <CheckCircle2 size={12} />
+              ) : null}
+              {calibrating ? 'Calibrating…' : calibrateStatus === 'success' ? 'Calibrated!' : calibrateStatus === 'error' ? 'Failed' : 'Calibrate Skills'}
+            </button>
+          </div>
           {skillsLoading ? (
             <p className="text-slate-400 text-sm">Loading...</p>
           ) : skillsError ? (
