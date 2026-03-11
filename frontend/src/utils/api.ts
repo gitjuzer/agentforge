@@ -456,6 +456,10 @@ export async function deleteMemory(id: string): Promise<void> {
   return del(`/memory/${id}`);
 }
 
+export async function clearAllMemory(): Promise<void> {
+  return del('/memory/');
+}
+
 /**
  * Chat/LLM APIs
  */

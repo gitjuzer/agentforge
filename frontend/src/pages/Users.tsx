@@ -233,6 +233,19 @@ export function Users() {
   const [showAddModal, setShowAddModal] = useState(false)
   const [editingUser, setEditingUser] = useState<AuthUser | null>(null)
   const currentUser = useAuthStore((s) => s.user)
+  const { hasRole } = useAuthStore()
+
+  if (!hasRole('admin')) {
+    return (
+      <div className="p-6 flex items-center justify-center h-full">
+        <div className="text-center">
+          <Shield size={32} className="text-red-400 mx-auto mb-3" />
+          <p className="text-slate-300 font-medium">Access Denied</p>
+          <p className="text-sm text-slate-500 mt-1">Only administrators can manage users.</p>
+        </div>
+      </div>
+    )
+  }
 
   const loadUsers = async () => {
     setIsLoading(true)

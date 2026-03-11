@@ -4,7 +4,7 @@ import {
   ToggleLeft, ToggleRight, AlertCircle, CheckCircle, Loader,
 } from 'lucide-react'
 import type { ModelName } from '@/types'
-import { fetchSettings, saveSettings } from '@/utils/api'
+import { fetchSettings, saveSettings, clearAllMemory } from '@/utils/api'
 import { useAuthStore } from '@/stores/authStore'
 
 // ─── Default state ────────────────────────────────────────────────────────────
@@ -405,8 +405,17 @@ export function Settings() {
             <p className="text-xs text-slate-500">Permanently delete all memory tiers. This cannot be undone.</p>
           </div>
           <button
-            onClick={() => window.confirm('This action is not available in development mode.')}
-            className="text-xs px-3 py-1.5 border border-red-500/40 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+            disabled={!isAdmin}
+            onClick={async () => {
+              if (!window.confirm('Are you sure you want to permanently delete ALL memory entries? This cannot be undone.')) return
+              try {
+                await clearAllMemory()
+                alert('All memory entries cleared.')
+              } catch {
+                alert('Failed to clear memory.')
+              }
+            }}
+            className="text-xs px-3 py-1.5 border border-red-500/40 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Clear Memory
           </button>
@@ -417,8 +426,26 @@ export function Settings() {
             <p className="text-xs text-slate-500">Restore factory defaults for all configuration.</p>
           </div>
           <button
-            onClick={() => window.confirm('This action is not available in development mode.')}
-            className="text-xs px-3 py-1.5 border border-red-500/40 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+            disabled={!isAdmin}
+            onClick={async () => {
+              if (!window.confirm('Are you sure you want to reset all settings to factory defaults?')) return
+              try {
+                await saveSettings({
+                  modelConfigs: [
+                    { model: 'opus', enabled: true, maxCostPerTask: 1.00, maxTokens: 100_000 },
+                    { model: 'sonnet', enabled: true, maxCostPerTask: 0.25, maxTokens: 200_000 },
+                    { model: 'haiku', enabled: true, maxCostPerTask: 0.05, maxTokens: 200_000 },
+                    { model: 'auto', enabled: true, maxCostPerTask: 0.50, maxTokens: 200_000 },
+                  ],
+                  memoryPolicy: { workingMemoryTtlHours: 24, episodicMemoryMaxEntries: 500, semanticMemoryEnabled: true, autoConsolidation: true },
+                  approvalGate: { requireApprovalAboveCost: 0.50, requireApprovalForDeploy: true, requireApprovalForExternal: true, autoApproveKnownPatterns: false },
+                })
+                window.location.reload()
+              } catch {
+                alert('Failed to reset settings.')
+              }
+            }}
+            className="text-xs px-3 py-1.5 border border-red-500/40 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Reset Settings
           </button>

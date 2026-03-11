@@ -20,7 +20,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
+from app.core.permissions import require_admin
+from app.core.security import get_current_user
 from app.models.database import MemoryEntry
+from app.models.user import User
 from app.schemas.memory import MemoryCreate, MemoryResponse, MemoryStats
 
 logger = logging.getLogger(__name__)
@@ -106,6 +109,21 @@ async def forget_memory(memory_id: str, db: DBSession) -> None:
         )
 
     await db.delete(entry)
+    await db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Clear all memory entries (admin only)
+# ---------------------------------------------------------------------------
+
+@router.delete("/", status_code=status.HTTP_204_NO_CONTENT, summary="Clear all memory")
+async def clear_all_memory(
+    db: DBSession,
+    _admin: Annotated[User, Depends(require_admin)],
+) -> None:
+    """Permanently delete all memory entries. Admin only."""
+    from sqlalchemy import delete as sql_delete
+    await db.execute(sql_delete(MemoryEntry))
     await db.commit()
 
 
