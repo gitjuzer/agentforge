@@ -286,9 +286,58 @@ export function Dashboard() {
             <Activity size={16} className="text-blue-400" />
             Recent Activity
           </h2>
-          <div className="flex items-center justify-center py-8">
-            <p className="text-sm text-slate-500">Activity tracking coming soon</p>
-          </div>
+          {(() => {
+            const recentTasks = [...tasks]
+              .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+              .slice(0, 7)
+
+            const relTime = (iso: string) => {
+              const diff = Date.now() - new Date(iso).getTime()
+              const mins = Math.floor(diff / 60_000)
+              if (mins < 1)   return 'just now'
+              if (mins < 60)  return `${mins}m ago`
+              const hrs = Math.floor(diff / 3_600_000)
+              if (hrs < 24)   return `${hrs}h ago`
+              const days = Math.floor(diff / 86_400_000)
+              return `${days}d ago`
+            }
+
+            const STATUS_BADGE: Record<TaskStatus, string> = {
+              backlog:     'badge-slate',
+              todo:        'badge-blue',
+              in_progress: 'badge-yellow',
+              review:      'badge-purple',
+              done:        'badge-green',
+            }
+
+            const STATUS_LABEL: Record<TaskStatus, string> = {
+              backlog:     'Backlog',
+              todo:        'Todo',
+              in_progress: 'In Progress',
+              review:      'Review',
+              done:        'Done',
+            }
+
+            if (recentTasks.length === 0) {
+              return (
+                <div className="flex items-center justify-center py-8">
+                  <p className="text-sm text-slate-500">No tasks yet</p>
+                </div>
+              )
+            }
+
+            return (
+              <div className="space-y-1">
+                {recentTasks.map((t) => (
+                  <div key={t.id} className="flex items-center gap-3 py-2 border-b border-slate-700/40 last:border-0">
+                    <span className={STATUS_BADGE[t.status]}>{STATUS_LABEL[t.status]}</span>
+                    <span className="text-sm text-slate-300 flex-1 truncate">{t.title}</span>
+                    <span className="text-xs text-slate-500 shrink-0">{relTime(t.updatedAt)}</span>
+                  </div>
+                ))}
+              </div>
+            )
+          })()}
         </div>
       </div>
     </div>

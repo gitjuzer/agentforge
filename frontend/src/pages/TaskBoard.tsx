@@ -150,6 +150,7 @@ function EditTaskModal({
   const [description, setDescription] = useState(task.description ?? '')
   const [priority, setPriority] = useState<TaskPriority>(task.priority)
   const [points, setPoints] = useState(task.storyPoints)
+  const [status, setStatus] = useState<TaskStatus>(task.status)
 
   const handleSave = () => {
     if (!title.trim()) return
@@ -158,6 +159,7 @@ function EditTaskModal({
       description: description.trim() || undefined,
       priority,
       storyPoints: points,
+      status,
     })
   }
 
@@ -190,7 +192,17 @@ function EditTaskModal({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">Status</label>
+              <select className="select-field text-xs" value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)}>
+                <option value="backlog">Backlog</option>
+                <option value="todo">Todo</option>
+                <option value="in_progress">In Progress</option>
+                <option value="review">Review</option>
+                <option value="done">Done</option>
+              </select>
+            </div>
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1.5">Priority</label>
               <select className="select-field text-xs" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
@@ -333,9 +345,7 @@ export function TaskBoard() {
   const handleAddTask = (status: TaskStatus) => setAddModal(status)
   const handleEditTask = (task: Task) => setEditingTask(task)
   const handleDeleteTask = (task: Task) => {
-    if (window.confirm(`Delete "${task.title}"?`)) {
-      deleteTask(task.id)
-    }
+    deleteTask(task.id)
   }
 
   const activeFilterCount = [

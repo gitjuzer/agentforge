@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   Cpu, Database, ShieldCheck, Key, Save, Eye, EyeOff,
-  ToggleLeft, ToggleRight, AlertCircle, CheckCircle2,
+  ToggleLeft, ToggleRight, AlertCircle,
 } from 'lucide-react'
 import type { ModelName } from '@/types'
 
@@ -74,7 +74,6 @@ export function Settings() {
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [backendUrl, setBackendUrl] = useState('http://localhost:3001')
-  const [saved, setSaved] = useState(false)
 
   // Memory policy
   const [workingTtl, setWorkingTtl] = useState(24)
@@ -92,26 +91,26 @@ export function Settings() {
     setModels((prev) => prev.map((m, i) => i === index ? { ...m, [field]: value } : m))
   }
 
-  const handleSave = () => {
-    // In production: POST /api/settings
-    console.log('Saving settings…')
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2500)
-  }
-
   return (
     <div className="p-4 md:p-6 space-y-6 animate-fade-in max-w-3xl">
+      {/* Read-only disclaimer */}
+      <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-sm">
+        <AlertCircle size={15} className="shrink-0" />
+        <span>Settings are read-only in development mode.</span>
+      </div>
+
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="pl-10 md:pl-0">
           <h1 className="text-xl md:text-2xl font-bold text-slate-100">Settings</h1>
           <p className="text-sm text-slate-400 mt-0.5">Configure models, memory, and gates</p>
         </div>
-        <button onClick={handleSave} className="btn-primary gap-2">
-          {saved
-            ? <><CheckCircle2 size={15} /> Saved!</>
-            : <><Save size={15} /> Save Changes</>
-          }
+        <button
+          disabled
+          className="btn-primary gap-2 opacity-40 cursor-not-allowed"
+          title="Settings are read-only in development mode"
+        >
+          <Save size={15} /> Save Changes
         </button>
       </div>
 
@@ -306,7 +305,10 @@ export function Settings() {
             <p className="text-sm text-slate-300">Clear all memory</p>
             <p className="text-xs text-slate-500">Permanently delete all memory tiers. This cannot be undone.</p>
           </div>
-          <button className="text-xs px-3 py-1.5 border border-red-500/40 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors">
+          <button
+            onClick={() => window.confirm('This action is not available in development mode.')}
+            className="text-xs px-3 py-1.5 border border-red-500/40 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+          >
             Clear Memory
           </button>
         </div>
@@ -315,7 +317,10 @@ export function Settings() {
             <p className="text-sm text-slate-300">Reset all settings</p>
             <p className="text-xs text-slate-500">Restore factory defaults for all configuration.</p>
           </div>
-          <button className="text-xs px-3 py-1.5 border border-red-500/40 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors">
+          <button
+            onClick={() => window.confirm('This action is not available in development mode.')}
+            className="text-xs px-3 py-1.5 border border-red-500/40 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+          >
             Reset Settings
           </button>
         </div>
@@ -323,11 +328,12 @@ export function Settings() {
 
       {/* Bottom save */}
       <div className="flex justify-end pb-4">
-        <button onClick={handleSave} className="btn-primary gap-2">
-          {saved
-            ? <><CheckCircle2 size={15} /> Saved!</>
-            : <><Save size={15} /> Save All Changes</>
-          }
+        <button
+          disabled
+          className="btn-primary gap-2 opacity-40 cursor-not-allowed"
+          title="Settings are read-only in development mode"
+        >
+          <Save size={15} /> Save All Changes
         </button>
       </div>
     </div>

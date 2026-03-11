@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Clock, Cpu, Tag, Pencil, Trash2 } from 'lucide-react'
 import type { Task, TaskPriority, TaskStatus, ModelName } from '@/types'
 import { useAuthStore } from '@/stores/authStore'
@@ -48,6 +49,7 @@ interface TaskCardProps {
 export function TaskCard({ task, onClick, onEdit, onDelete, compact = false }: TaskCardProps) {
   const canEdit = useAuthStore((s) => s.canEditTask)(task.assignee)
   const modelMeta = task.assignedModel ? MODEL_STYLES[task.assignedModel] : null
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const relativeTime = (iso: string) => {
     const diff = Date.now() - new Date(iso).getTime()
@@ -211,7 +213,7 @@ export function TaskCard({ task, onClick, onEdit, onDelete, compact = false }: T
               )}
               {onDelete && (
                 <button
-                  onClick={(e) => { e.stopPropagation(); onDelete(task) }}
+                  onClick={(e) => { e.stopPropagation(); setConfirmingDelete(true) }}
                   className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                   aria-label="Delete task"
                 >
@@ -222,6 +224,30 @@ export function TaskCard({ task, onClick, onEdit, onDelete, compact = false }: T
           )}
         </div>
       </div>
+
+      {/* Inline delete confirmation overlay */}
+      {confirmingDelete && (
+        <div
+          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl bg-slate-900/90 backdrop-blur-sm"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <p className="text-xs font-medium text-slate-200">Delete this task?</p>
+          <div className="flex gap-2">
+            <button
+              onClick={(e) => { e.stopPropagation(); onDelete?.(task) }}
+              className="px-3 py-1 text-xs rounded-lg bg-red-600 hover:bg-red-500 text-white font-medium transition-colors"
+            >
+              Yes, delete
+            </button>
+            <button
+              onClick={(e) => { e.stopPropagation(); setConfirmingDelete(false) }}
+              className="px-3 py-1 text-xs rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 font-medium transition-colors"
+            >
+              No, keep
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
