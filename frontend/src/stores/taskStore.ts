@@ -72,6 +72,7 @@ export const useTaskStore = create<TaskStore>()(
               priority: mapPriority(created.priority),
               storyPoints: created.storyPoints ?? 1,
               assignedModel: created.assignee as Task['assignedModel'],
+              assignee: created.assignee,
               sprintId: created.sprintId,
               progress: created.progress ?? 0,
               subtaskTotal: created.subtaskTotal ?? 0,
@@ -125,6 +126,7 @@ export const useTaskStore = create<TaskStore>()(
         },
 
         moveTask: async (id, newStatus) => {
+          const previousTasks = get().tasks
           const now = new Date().toISOString()
           // Optimistically update local state
           set((state) => ({
@@ -140,19 +142,22 @@ export const useTaskStore = create<TaskStore>()(
             ),
           }))
           try {
-            await api.updateTask(id, { status: newStatus })
+            await api.moveTask(id, newStatus)
           } catch (err) {
-            set({ error: err instanceof Error ? err.message : 'Failed to move task' })
+            // Rollback on failure
+            set({ tasks: previousTasks, error: err instanceof Error ? err.message : 'Failed to move task' })
           }
         },
 
         deleteTask: async (id) => {
+          const previousTasks = get().tasks
           // Optimistically remove from local state
           set((state) => ({ tasks: state.tasks.filter((t) => t.id !== id) }))
           try {
             await api.deleteTask(id)
           } catch (err) {
-            set({ error: err instanceof Error ? err.message : 'Failed to delete task' })
+            // Rollback on failure
+            set({ tasks: previousTasks, error: err instanceof Error ? err.message : 'Failed to delete task' })
           }
         },
 
@@ -170,6 +175,7 @@ export const useTaskStore = create<TaskStore>()(
               priority: mapPriority(serverTask.priority),
               storyPoints: serverTask.storyPoints ?? 1,
               assignedModel: serverTask.assignee as Task['assignedModel'],
+              assignee: serverTask.assignee,
               sprintId: serverTask.sprintId,
               progress: serverTask.progress ?? 0,
               subtaskTotal: serverTask.subtaskTotal ?? 0,
@@ -209,6 +215,7 @@ export const useTaskStore = create<TaskStore>()(
               priority: mapPriority(t.priority),
               storyPoints: t.storyPoints ?? 1,
               assignedModel: t.assignee as Task['assignedModel'],
+              assignee: t.assignee,
               sprintId: t.sprintId,
               progress: t.progress ?? 0,
               subtaskTotal: t.subtaskTotal ?? 0,

@@ -39,7 +39,9 @@ from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.core.database import get_db_session
+from app.core.security import get_current_user
 from app.core.ws_manager import manager
+from app.models.user import User
 from app.models.brainstorm import BrainstormIdea, BrainstormSession, IdeaSource, IdeaType, SessionPhase
 from app.schemas.brainstorm import (
     BrainstormIdeaCreate,
@@ -57,6 +59,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 DBSession = Annotated[AsyncSession, Depends(get_db_session)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 # ─── Size configs ────────────────────────────────────────────────────────────
 SIZE_CONFIG = {
@@ -176,7 +179,7 @@ async def _get_session(session_id: str, db: AsyncSession, load_ideas: bool = Fal
 # ─── Endpoints ───────────────────────────────────────────────────────────────
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
-async def create_session(payload: BrainstormSessionCreate, db: DBSession) -> dict:
+async def create_session(payload: BrainstormSessionCreate, db: DBSession, current_user: CurrentUser) -> dict:
     config = SIZE_CONFIG.get(payload.size, SIZE_CONFIG["medium"])
     session = BrainstormSession(
         title=payload.title,
@@ -195,7 +198,7 @@ async def create_session(payload: BrainstormSessionCreate, db: DBSession) -> dic
 
 
 @router.get("/")
-async def list_sessions(db: DBSession) -> dict:
+async def list_sessions(db: DBSession, current_user: CurrentUser) -> dict:
     stmt = (
         select(BrainstormSession, func.count(BrainstormIdea.id).label("idea_count"))
         .outerjoin(BrainstormIdea)
@@ -209,7 +212,7 @@ async def list_sessions(db: DBSession) -> dict:
 
 
 @router.get("/{session_id}")
-async def get_session(session_id: str, db: DBSession) -> dict:
+async def get_session(session_id: str, db: DBSession, current_user: CurrentUser) -> dict:
     session = await _get_session(session_id, db, load_ideas=True)
     data = _serialize_session(session, len(session.ideas))
     data["ideas"] = [_serialize_idea(idea) for idea in sorted(session.ideas, key=lambda i: i.created_at)]
@@ -219,7 +222,7 @@ async def get_session(session_id: str, db: DBSession) -> dict:
 # ─── Frame Phase ─────────────────────────────────────────────────────────────
 
 @router.post("/{session_id}/frame")
-async def frame_session(session_id: str, db: DBSession) -> dict:
+async def frame_session(session_id: str, db: DBSession, current_user: CurrentUser) -> dict:
     """AI facilitator rephrases the topic as 'How Might We...' questions using Opus."""
     session = await _get_session(session_id, db)
     if session.phase != SessionPhase.FRAME:
@@ -274,7 +277,7 @@ Return a JSON array of strings. Nothing else."""
 # ─── Diverge Phase (Brainwriting) ───────────────────────────────────────────
 
 @router.post("/{session_id}/ideas")
-async def add_idea(session_id: str, payload: BrainstormIdeaCreate, db: DBSession) -> dict:
+async def add_idea(session_id: str, payload: BrainstormIdeaCreate, db: DBSession, current_user: CurrentUser) -> dict:
     session = await _get_session(session_id, db)
     if session.phase != SessionPhase.DIVERGE:
         raise HTTPException(status_code=400, detail="Can only add ideas during diverge phase")
@@ -297,7 +300,7 @@ async def add_idea(session_id: str, payload: BrainstormIdeaCreate, db: DBSession
 
 
 @router.post("/{session_id}/generate")
-async def generate_ideas(session_id: str, payload: GenerateIdeasRequest, db: DBSession) -> dict:
+async def generate_ideas(session_id: str, payload: GenerateIdeasRequest, db: DBSession, current_user: CurrentUser) -> dict:
     """Run sequential brainwriting: each agent sees ALL prior ideas and can build on them."""
     session = await _get_session(session_id, db, load_ideas=True)
     if session.phase != SessionPhase.DIVERGE:
@@ -418,7 +421,7 @@ Return ONLY the JSON array. No other text."""
 # ─── Cluster Phase ──────────────────────────────────────────────────────────
 
 @router.post("/{session_id}/auto-cluster")
-async def auto_cluster(session_id: str, db: DBSession) -> dict:
+async def auto_cluster(session_id: str, db: DBSession, current_user: CurrentUser) -> dict:
     """Uses Sonnet to analyze all ideas and suggest cluster labels."""
     session = await _get_session(session_id, db, load_ideas=True)
     if session.phase != SessionPhase.CLUSTER:
@@ -472,7 +475,7 @@ Return ONLY the JSON object. No other text."""
 
 
 @router.patch("/{session_id}/ideas/{idea_id}")
-async def update_idea(session_id: str, idea_id: str, payload: IdeaGroupRequest, db: DBSession) -> dict:
+async def update_idea(session_id: str, idea_id: str, payload: IdeaGroupRequest, db: DBSession, current_user: CurrentUser) -> dict:
     stmt = select(BrainstormIdea).where(
         BrainstormIdea.id == UUID(idea_id),
         BrainstormIdea.session_id == UUID(session_id),
@@ -492,7 +495,7 @@ async def update_idea(session_id: str, idea_id: str, payload: IdeaGroupRequest, 
 # ─── Critique Phase ────────────────────────────────────────────────────────
 
 @router.post("/{session_id}/critique")
-async def critique_ideas(session_id: str, db: DBSession) -> dict:
+async def critique_ideas(session_id: str, db: DBSession, current_user: CurrentUser) -> dict:
     """Opus acts as devil's advocate, challenging each cluster of ideas.
 
     For each cluster, the critic asks:
@@ -622,7 +625,7 @@ Return ONLY the JSON object."""
 # ─── Evaluate Phase ─────────────────────────────────────────────────────────
 
 @router.post("/{session_id}/ideas/{idea_id}/evaluate")
-async def evaluate_idea(session_id: str, idea_id: str, payload: EvaluateIdeaRequest, db: DBSession) -> dict:
+async def evaluate_idea(session_id: str, idea_id: str, payload: EvaluateIdeaRequest, db: DBSession, current_user: CurrentUser) -> dict:
     """Human or API evaluation of an idea on impact, feasibility, novelty (0-10)."""
     session = await _get_session(session_id, db)
     if session.phase != SessionPhase.EVALUATE:
@@ -656,7 +659,7 @@ async def evaluate_idea(session_id: str, idea_id: str, payload: EvaluateIdeaRequ
 
 
 @router.post("/{session_id}/ai-evaluate")
-async def ai_evaluate(session_id: str, db: DBSession) -> dict:
+async def ai_evaluate(session_id: str, db: DBSession, current_user: CurrentUser) -> dict:
     """AI agents score all ideas on impact, feasibility, and novelty."""
     session = await _get_session(session_id, db, load_ideas=True)
     if session.phase != SessionPhase.EVALUATE:
@@ -741,7 +744,7 @@ Return ONLY the JSON object. No other text."""
 # ─── Legacy Vote (kept for backward compat) ─────────────────────────────────
 
 @router.patch("/{session_id}/ideas/{idea_id}/vote")
-async def vote_idea(session_id: str, idea_id: str, payload: IdeaVoteRequest, db: DBSession) -> dict:
+async def vote_idea(session_id: str, idea_id: str, payload: IdeaVoteRequest, db: DBSession, current_user: CurrentUser) -> dict:
     stmt = select(BrainstormIdea).where(
         BrainstormIdea.id == UUID(idea_id),
         BrainstormIdea.session_id == UUID(session_id),
@@ -761,7 +764,7 @@ async def vote_idea(session_id: str, idea_id: str, payload: IdeaVoteRequest, db:
 # ─── Combine (legacy, kept for compat) ──────────────────────────────────────
 
 @router.post("/{session_id}/combine")
-async def combine_ideas(session_id: str, payload: MergeIdeasRequest, db: DBSession) -> dict:
+async def combine_ideas(session_id: str, payload: MergeIdeasRequest, db: DBSession, current_user: CurrentUser) -> dict:
     session = await _get_session(session_id, db)
 
     idea = BrainstormIdea(
@@ -783,7 +786,7 @@ async def combine_ideas(session_id: str, payload: MergeIdeasRequest, db: DBSessi
 # ─── Synthesize Phase ───────────────────────────────────────────────────────
 
 @router.post("/{session_id}/synthesize")
-async def synthesize(session_id: str, db: DBSession) -> dict:
+async def synthesize(session_id: str, db: DBSession, current_user: CurrentUser) -> dict:
     """Opus analyzes top-scored ideas and produces actionable proposals."""
     session = await _get_session(session_id, db, load_ideas=True)
     if session.phase != SessionPhase.SYNTHESIZE:
@@ -880,7 +883,7 @@ class ConvertIdeasRequest(BaseModel):
     default_priority: int = 3
 
 @router.post("/{session_id}/convert")
-async def convert_ideas_to_tasks(session_id: str, payload: ConvertIdeasRequest, db: DBSession) -> dict:
+async def convert_ideas_to_tasks(session_id: str, payload: ConvertIdeasRequest, db: DBSession, current_user: CurrentUser) -> dict:
     """Convert selected brainstorm ideas into tasks on the board.
 
     Each idea becomes a task with:
@@ -965,7 +968,7 @@ async def convert_ideas_to_tasks(session_id: str, payload: ConvertIdeasRequest, 
 # ─── Session Management ─────────────────────────────────────────────────────
 
 @router.patch("/{session_id}")
-async def update_session(session_id: str, payload: BrainstormSessionUpdate, db: DBSession) -> dict:
+async def update_session(session_id: str, payload: BrainstormSessionUpdate, db: DBSession, current_user: CurrentUser) -> dict:
     session = await _get_session(session_id, db)
 
     if payload.title is not None:
@@ -978,6 +981,8 @@ async def update_session(session_id: str, payload: BrainstormSessionUpdate, db: 
         new_idx = PHASE_ORDER.index(payload.phase) if payload.phase in PHASE_ORDER else -1
         if new_idx <= current_idx:
             raise HTTPException(status_code=400, detail=f"Cannot go back from {current_phase} to {payload.phase}")
+        if new_idx != current_idx + 1:
+            raise HTTPException(status_code=400, detail=f"Must advance to {PHASE_ORDER[current_idx + 1]}, cannot skip to {payload.phase}")
         session.phase = SessionPhase(payload.phase)
 
     await db.commit()
@@ -993,7 +998,7 @@ async def update_session(session_id: str, payload: BrainstormSessionUpdate, db: 
 
 
 @router.delete("/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_session(session_id: str, db: DBSession) -> None:
+async def delete_session(session_id: str, db: DBSession, current_user: CurrentUser) -> None:
     session = await _get_session(session_id, db)
     await db.delete(session)
     await db.commit()

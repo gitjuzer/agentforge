@@ -188,7 +188,10 @@ export function SprintsPage() {
                       Complete Sprint
                     </button>
                   )}
-                  <button className="btn-ghost gap-1 text-xs" onClick={() => navigate('/tasks')}>
+                  <button className="btn-ghost gap-1 text-xs" onClick={() => {
+                    useTaskStore.getState().setFilters({ sprintId: sprint.id })
+                    navigate('/tasks')
+                  }}>
                     View Board <ChevronRight size={12} />
                   </button>
                 </div>

@@ -181,19 +181,10 @@ export const useBrainstormStore = create<BrainstormState>((set, get) => ({
     if (!activeSession) return
     set({ isGenerating: true, error: null })
     try {
-      const updatedIdeas = await autoClusterSession(activeSession.id)
-      set((s) => ({
-        isGenerating: false,
-        activeSession: s.activeSession
-          ? {
-              ...s.activeSession,
-              ideas: s.activeSession.ideas.map((idea) => {
-                const updated = updatedIdeas.find((u) => u.id === idea.id)
-                return updated ?? idea
-              }),
-            }
-          : null,
-      }))
+      await autoClusterSession(activeSession.id)
+      // Reload session to get updated group labels on ideas
+      const session = await getBrainstormSession(activeSession.id)
+      set({ isGenerating: false, activeSession: session })
     } catch (e) {
       set({ isGenerating: false, error: String(e) })
     }
@@ -233,19 +224,10 @@ export const useBrainstormStore = create<BrainstormState>((set, get) => ({
     if (!activeSession) return
     set({ isGenerating: true, error: null })
     try {
-      const updatedIdeas = await aiEvaluateSession(activeSession.id)
-      set((s) => ({
-        isGenerating: false,
-        activeSession: s.activeSession
-          ? {
-              ...s.activeSession,
-              ideas: s.activeSession.ideas.map((idea) => {
-                const updated = updatedIdeas.find((u) => u.id === idea.id)
-                return updated ?? idea
-              }),
-            }
-          : null,
-      }))
+      await aiEvaluateSession(activeSession.id)
+      // Reload session to get updated scores on ideas
+      const session = await getBrainstormSession(activeSession.id)
+      set({ isGenerating: false, activeSession: session })
     } catch (e) {
       set({ isGenerating: false, error: String(e) })
     }

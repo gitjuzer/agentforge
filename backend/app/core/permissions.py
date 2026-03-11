@@ -80,9 +80,16 @@ def check_task_permission(
             detail=f"Viewers are not allowed to {action}",
         )
 
-    # Developer — must own the task
+    # Developer — can edit unassigned tasks or tasks assigned to them
     user_id_str = str(current_user.id)
-    if task_assignee is not None and task_assignee in (user_id_str, current_user.email):
+    # Allow if task is unassigned
+    if task_assignee is None:
+        return
+    # Allow if assigned to this user (by id or email)
+    if task_assignee in (user_id_str, current_user.email):
+        return
+    # Allow if assignee is a model name (not a user-specific assignment)
+    if task_assignee in ("auto", "opus", "sonnet", "haiku"):
         return
 
     raise HTTPException(

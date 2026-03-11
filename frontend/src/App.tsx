@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import { Sidebar } from '@/components/Sidebar'
 import { Dashboard } from '@/pages/Dashboard'
@@ -51,7 +51,21 @@ class ErrorBoundary extends React.Component<
 
 function App() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  const checkAuth = useAuthStore((s) => s.checkAuth)
+  const isLoading = useAuthStore((s) => s.isLoading)
   useRealtimeSync()
+
+  useEffect(() => {
+    checkAuth()
+  }, [checkAuth])
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-slate-900">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
+      </div>
+    )
+  }
 
   return (
     <div className="flex min-h-screen bg-slate-900 text-slate-100">

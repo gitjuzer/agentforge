@@ -6,6 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
@@ -18,6 +19,10 @@ from app.core.security import (
 from app.models.user import User
 from app.schemas.auth import TokenResponse, UserCreate, UserLogin, UserResponse
 from app.services.auth_service import AuthService
+
+
+class RefreshRequest(BaseModel):
+    token: str
 
 router = APIRouter()
 
@@ -55,13 +60,13 @@ async def get_me(
 
 
 @router.post("/refresh", response_model=TokenResponse)
-async def refresh(token: str, db: DBSession) -> TokenResponse:
-    payload = decode_token(token)
-    if payload.get("type") != "refresh":
+async def refresh(payload: RefreshRequest, db: DBSession) -> TokenResponse:
+    payload_data = decode_token(payload.token)
+    if payload_data.get("type") != "refresh":
         from fastapi import HTTPException, status
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token type")
     service = AuthService(db)
-    user = await service.get_user_by_id(UUID(payload["sub"]))
+    user = await service.get_user_by_id(UUID(payload_data["sub"]))
     if user is None:
         from fastapi import HTTPException, status
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")

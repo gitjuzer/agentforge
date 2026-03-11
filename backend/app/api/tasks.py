@@ -106,6 +106,33 @@ async def create_task(
 
 
 # ---------------------------------------------------------------------------
+# Bulk update
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/bulk-update",
+    response_model=TaskBulkUpdateResponse,
+    summary="Bulk update tasks",
+)
+async def bulk_update_tasks(
+    payload: TaskBulkUpdate, db: DBSession,
+    current_user: Annotated[User, Depends(require_admin)],
+) -> TaskBulkUpdateResponse:
+    """
+    Apply the same partial update to multiple tasks in a single request.
+
+    Returns a summary with the count of updated tasks and any IDs not found.
+    """
+    service = TaskService(db)
+    result = await service.bulk_update_tasks(payload.task_ids, payload.updates)
+    await manager.broadcast(json.dumps({
+        "type": "task_update", "action": "bulk_updated",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }))
+    return result
+
+
+# ---------------------------------------------------------------------------
 # Get single
 # ---------------------------------------------------------------------------
 
@@ -234,30 +261,3 @@ async def assign_to_sprint(
         "id": str(task_id), "timestamp": datetime.now(timezone.utc).isoformat(),
     }))
     return task
-
-
-# ---------------------------------------------------------------------------
-# Bulk update
-# ---------------------------------------------------------------------------
-
-@router.post(
-    "/bulk-update",
-    response_model=TaskBulkUpdateResponse,
-    summary="Bulk update tasks",
-)
-async def bulk_update_tasks(
-    payload: TaskBulkUpdate, db: DBSession,
-    current_user: Annotated[User, Depends(require_admin)],
-) -> TaskBulkUpdateResponse:
-    """
-    Apply the same partial update to multiple tasks in a single request.
-
-    Returns a summary with the count of updated tasks and any IDs not found.
-    """
-    service = TaskService(db)
-    result = await service.bulk_update_tasks(payload.task_ids, payload.updates)
-    await manager.broadcast(json.dumps({
-        "type": "task_update", "action": "bulk_updated",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-    }))
-    return result

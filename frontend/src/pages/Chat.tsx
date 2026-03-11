@@ -203,27 +203,31 @@ export function Chat() {
     const text = input.trim()
     if (!text) return
 
+    const userMsg: PersistentMessage = {
+      id: `local-${Date.now()}`,
+      role: 'user',
+      content: text,
+      timestamp: new Date().toISOString(),
+      authorNickname: user?.nickname || user?.displayName || 'User',
+    }
+
     setInput('')
     setIsTyping(true)
+    setMessages((prev) => [...prev, userMsg])
 
     try {
       // Post user message to backend (persisted + broadcast)
-      await postChatMessage({
+      const resp = await postChatMessage({
         role: 'user',
         content: text,
         model: selectedModel,
         author_id: user?.id,
         author_nickname: user?.nickname || user?.displayName || 'User',
       })
+      // Update the local message with server-assigned ID
+      setMessages((prev) => prev.map(m => m.id === userMsg.id ? { ...m, id: resp.id } : m))
     } catch {
-      // If API fails, add locally
-      setMessages((prev) => [...prev, {
-        id: `m-${Date.now()}`,
-        role: 'user',
-        content: text,
-        timestamp: new Date().toISOString(),
-        authorNickname: user?.nickname || user?.displayName || 'User',
-      }])
+      // Message already in UI — just log
     }
 
     // The response will come via WebSocket from the subagent

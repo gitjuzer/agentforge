@@ -33,9 +33,9 @@ const SOURCE_STYLES: Record<string, { bg: string; text: string; label: string }>
 }
 
 const SIZE_LABELS: Record<string, { label: string; desc: string }> = {
-  small:  { label: 'Quick',    desc: 'Haiku only · 2 rounds' },
-  medium: { label: 'Balanced', desc: 'Sonnet + Haiku · 3 rounds' },
-  large:  { label: 'Deep',     desc: 'Opus + Sonnet + Haiku · 5 rounds' },
+  small:  { label: 'Quick',    desc: 'Sonnet · 2 rounds' },
+  medium: { label: 'Balanced', desc: 'Opus + Sonnet · 3 rounds' },
+  large:  { label: 'Full',     desc: 'Opus + Sonnet + Haiku · 5 rounds' },
 }
 
 const PHASES = ['frame', 'diverge', 'cluster', 'critique', 'evaluate', 'synthesize', 'done'] as const

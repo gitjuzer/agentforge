@@ -39,7 +39,7 @@ export async function get<T>(path: string): Promise<T> {
     headers: getAuthHeaders(),
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 && !path.startsWith('/auth/')) {
     localStorage.removeItem('agentforge-auth-token');
     window.location.href = '/login';
     throw new ApiError(401, 'Unauthorized', 'Session expired');
@@ -93,7 +93,7 @@ export async function patch<T>(path: string, body?: unknown): Promise<T> {
     body: body ? JSON.stringify(body) : undefined,
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 && !path.startsWith('/auth/')) {
     localStorage.removeItem('agentforge-auth-token');
     window.location.href = '/login';
     throw new ApiError(401, 'Unauthorized', 'Session expired');
@@ -119,7 +119,7 @@ export async function del(path: string): Promise<void> {
     headers: getAuthHeaders(),
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 && !path.startsWith('/auth/')) {
     localStorage.removeItem('agentforge-auth-token');
     window.location.href = '/login';
     throw new ApiError(401, 'Unauthorized', 'Session expired');
@@ -244,6 +244,11 @@ export async function updateTask(id: string, data: Partial<TaskData>): Promise<T
 
 export async function deleteTask(id: string): Promise<void> {
   return del(`/tasks/${id}`);
+}
+
+export async function moveTask(id: string, newStatus: string): Promise<Task> {
+  const raw = await post<BackendTask>(`/tasks/${id}/move`, { new_status: newStatus });
+  return mapTask(raw);
 }
 
 /**
@@ -707,9 +712,9 @@ export async function frameSession(sessionId: string): Promise<{ questions: stri
   return post<{ questions: string[] }>(`/brainstorm/${sessionId}/frame`);
 }
 
-export async function autoClusterSession(sessionId: string): Promise<BrainstormIdea[]> {
-  const resp = await post<BackendBrainstormIdea[]>(`/brainstorm/${sessionId}/auto-cluster`);
-  return resp.map(mapBrainstormIdea);
+export async function autoClusterSession(sessionId: string): Promise<{ clusters: Record<string, string[]>; ideasUpdated: number }> {
+  const resp = await post<{ clusters: Record<string, string[]>; ideas_updated: number }>(`/brainstorm/${sessionId}/auto-cluster`);
+  return { clusters: resp.clusters, ideasUpdated: resp.ideas_updated };
 }
 
 export interface CritiqueResult {
@@ -756,14 +761,14 @@ export async function evaluateIdea(
   return mapBrainstormIdea(resp);
 }
 
-export async function aiEvaluateSession(sessionId: string): Promise<BrainstormIdea[]> {
-  const resp = await post<BackendBrainstormIdea[]>(`/brainstorm/${sessionId}/ai-evaluate`);
-  return resp.map(mapBrainstormIdea);
+export async function aiEvaluateSession(sessionId: string): Promise<{ evaluated: number; totalIdeas: number }> {
+  const resp = await post<{ evaluated: number; total_ideas: number }>(`/brainstorm/${sessionId}/ai-evaluate`);
+  return { evaluated: resp.evaluated, totalIdeas: resp.total_ideas };
 }
 
 export async function synthesizeSession(sessionId: string): Promise<BrainstormIdea[]> {
-  const resp = await post<BackendBrainstormIdea[]>(`/brainstorm/${sessionId}/synthesize`);
-  return resp.map(mapBrainstormIdea);
+  const resp = await post<{ proposals: BackendBrainstormIdea[] }>(`/brainstorm/${sessionId}/synthesize`);
+  return resp.proposals.map(mapBrainstormIdea);
 }
 
 // ─── Chat Messages ──────────────────────────────────────────────────────────
