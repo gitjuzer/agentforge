@@ -146,3 +146,5 @@ from app.models.brainstorm import BrainstormSession, BrainstormIdea, SessionPhas
 from app.models.chat import ChatMessage as ChatMessageModel  # noqa: F401
 # Register Agent heartbeat model
 from app.models.agent_heartbeat import AgentHeartbeat  # noqa: F401
+# Register Observation model
+from app.models.observation import AgentObservation  # noqa: F401

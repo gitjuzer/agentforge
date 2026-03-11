@@ -1,14 +1,15 @@
 import { useEffect, useState, useCallback } from 'react'
 import {
   TrendingUp, Database, AlertTriangle, Loader2,
-  CheckCircle2, Clock, Zap, Users, Lightbulb, Activity,
+  CheckCircle2, Clock, Zap, Users, Lightbulb, Activity, Eye,
 } from 'lucide-react'
 import {
   fetchDashboardMetrics,
   fetchSkillMatrix,
   fetchMemoryStats,
+  fetchObservationStats,
 } from '../utils/api'
-import type { DashboardMetrics, SkillMatrixEntry, MemoryStats } from '../utils/api'
+import type { DashboardMetrics, SkillMatrixEntry, MemoryStats, ObservationStats } from '../utils/api'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -133,6 +134,7 @@ export function Metrics() {
   const [memoryLoading, setMemoryLoading] = useState(true)
   const [skillsError, setSkillsError] = useState<string | null>(null)
   const [memoryError, setMemoryError] = useState<string | null>(null)
+  const [obsStats, setObsStats] = useState<ObservationStats | null>(null)
 
   const loadMetrics = useCallback(() => {
     fetchDashboardMetrics()
@@ -162,6 +164,12 @@ export function Metrics() {
       .then(setMemoryStats)
       .catch((err) => setMemoryError(err instanceof Error ? err.message : 'Failed'))
       .finally(() => setMemoryLoading(false))
+  }, [])
+
+  useEffect(() => {
+    fetchObservationStats(24)
+      .then(setObsStats)
+      .catch(() => { /* endpoint may not exist yet */ })
   }, [])
 
   const skillMatrix = buildSkillMatrix(skillEntries)
@@ -465,6 +473,107 @@ export function Metrics() {
             })
           )}
         </div>
+      </div>
+
+      {/* Agent Observation Bus */}
+      <div className="card">
+        <h2 className="section-title flex items-center gap-2 mb-4">
+          <Eye size={16} className="text-cyan-400" />
+          Agent Observation Bus
+          {obsStats && (
+            <span className="ml-auto text-xs font-normal text-slate-500">
+              {obsStats.totalObservations} total observations
+            </span>
+          )}
+        </h2>
+        {!obsStats || obsStats.totalObservations === 0 ? (
+          <p className="text-slate-500 text-sm">
+            No observations recorded yet. Agent observations will appear here as agents perform tasks.
+          </p>
+        ) : (
+          <div className="space-y-5">
+            {/* By Model breakdown */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-medium text-slate-400 uppercase tracking-wider">By Model</h3>
+              {Object.entries(obsStats.byModel).map(([model, count]) => {
+                const modelColor = model.includes('opus')
+                  ? 'bg-purple-500'
+                  : model.includes('sonnet')
+                    ? 'bg-amber-500'
+                    : model.includes('haiku')
+                      ? 'bg-emerald-500'
+                      : 'bg-slate-500'
+                return (
+                  <HorizontalBar
+                    key={model}
+                    label={model}
+                    value={count}
+                    total={obsStats.totalObservations}
+                    color={modelColor}
+                  />
+                )
+              })}
+            </div>
+
+            {/* By Type breakdown */}
+            <div>
+              <h3 className="text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">By Type</h3>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(obsStats.byType).map(([type, count]) => (
+                  <span
+                    key={type}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-700/60 text-xs text-slate-300"
+                  >
+                    <span className="font-medium">{type}</span>
+                    <span className="text-slate-500">{count}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Recent Observations */}
+            <div>
+              <h3 className="text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">Recent Observations</h3>
+              <div className="space-y-2">
+                {obsStats.recentObservations.slice(0, 5).map((obs) => {
+                  const modelBadgeColor = obs.agentModel.includes('opus')
+                    ? 'bg-purple-500/20 text-purple-300'
+                    : obs.agentModel.includes('sonnet')
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : obs.agentModel.includes('haiku')
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-500/20 text-slate-300'
+                  const ago = (() => {
+                    const diff = Date.now() - new Date(obs.createdAt).getTime()
+                    const mins = Math.floor(diff / 60000)
+                    if (mins < 1) return 'just now'
+                    if (mins < 60) return `${mins}m ago`
+                    const hrs = Math.floor(mins / 60)
+                    if (hrs < 24) return `${hrs}h ago`
+                    return `${Math.floor(hrs / 24)}d ago`
+                  })()
+                  return (
+                    <div key={obs.id} className="flex items-start gap-2 bg-slate-700/30 rounded-lg px-3 py-2">
+                      <span className={`shrink-0 mt-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded ${modelBadgeColor}`}>
+                        {obs.agentModel.split('/').pop() ?? obs.agentModel}
+                      </span>
+                      <span className="shrink-0 mt-0.5 text-[10px] text-slate-500 px-1.5 py-0.5 rounded bg-slate-700/60">
+                        {obs.observationType}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-xs font-semibold text-slate-200">{obs.topic}</span>
+                        <span className="text-xs text-slate-400 ml-1.5">
+                          {obs.content.length > 80 ? obs.content.slice(0, 80) + '...' : obs.content}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-[10px] text-slate-600">{ago}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

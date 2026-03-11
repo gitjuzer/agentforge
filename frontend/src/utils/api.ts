@@ -859,3 +859,96 @@ export interface DashboardMetrics {
 export async function fetchDashboardMetrics(): Promise<DashboardMetrics> {
   return get<DashboardMetrics>('/metrics/dashboard')
 }
+
+// ─── Observation Bus ─────────────────────────────────────────────────────────
+
+export interface AgentObservation {
+  id: string;
+  agentId: string;
+  agentModel: string;
+  observationType: string;
+  topic: string;
+  content: string;
+  confidence: number;
+  taskId: string | null;
+  metadataJson: string | null;
+  createdAt: string;
+}
+
+export interface ObservationStats {
+  totalObservations: number;
+  byType: Record<string, number>;
+  byModel: Record<string, number>;
+  byTopic: Record<string, number>;
+  recentObservations: AgentObservation[];
+}
+
+interface BackendObservation {
+  id: string;
+  agent_id: string;
+  agent_model: string;
+  observation_type: string;
+  topic: string;
+  content: string;
+  confidence: number;
+  task_id: string | null;
+  metadata_json: string | null;
+  created_at: string;
+}
+
+interface BackendObservationStats {
+  total_observations: number;
+  by_type: Record<string, number>;
+  by_model: Record<string, number>;
+  by_topic: Record<string, number>;
+  recent_observations: BackendObservation[];
+}
+
+function mapObservation(o: BackendObservation): AgentObservation {
+  return {
+    id: o.id,
+    agentId: o.agent_id,
+    agentModel: o.agent_model,
+    observationType: o.observation_type,
+    topic: o.topic,
+    content: o.content,
+    confidence: o.confidence,
+    taskId: o.task_id,
+    metadataJson: o.metadata_json,
+    createdAt: o.created_at,
+  };
+}
+
+export async function fetchObservations(params?: {
+  topic?: string;
+  agentModel?: string;
+  observationType?: string;
+  hours?: number;
+  limit?: number;
+}): Promise<AgentObservation[]> {
+  const query = new URLSearchParams();
+  if (params?.topic) query.set('topic', params.topic);
+  if (params?.agentModel) query.set('agent_model', params.agentModel);
+  if (params?.observationType) query.set('observation_type', params.observationType);
+  if (params?.hours) query.set('hours', String(params.hours));
+  if (params?.limit) query.set('limit', String(params.limit));
+  const qs = query.toString();
+  const data = await get<BackendObservation[]>(`/observations/${qs ? `?${qs}` : ''}`);
+  return data.map(mapObservation);
+}
+
+export async function fetchObservationStats(hours?: number): Promise<ObservationStats> {
+  const qs = hours ? `?hours=${hours}` : '';
+  const data = await get<BackendObservationStats>(`/observations/stats${qs}`);
+  return {
+    totalObservations: data.total_observations,
+    byType: data.by_type,
+    byModel: data.by_model,
+    byTopic: data.by_topic,
+    recentObservations: data.recent_observations.map(mapObservation),
+  };
+}
+
+export async function fetchObservationTopics(): Promise<string[]> {
+  return get<string[]>('/observations/topics');
+}
