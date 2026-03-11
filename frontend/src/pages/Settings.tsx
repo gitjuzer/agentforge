@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Cpu, Database, ShieldCheck, Key, Save, Eye, EyeOff,
-  ToggleLeft, ToggleRight, AlertCircle,
+  ToggleLeft, ToggleRight, AlertCircle, CheckCircle, Loader,
 } from 'lucide-react'
 import type { ModelName } from '@/types'
+import { fetchSettings, saveSettings } from '@/utils/api'
+import { useAuthStore } from '@/stores/authStore'
 
 // ─── Default state ────────────────────────────────────────────────────────────
 
@@ -49,14 +51,15 @@ function Section({ icon: Icon, title, desc, children, iconClass = 'text-blue-400
 
 // ─── Toggle component ─────────────────────────────────────────────────────────
 
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
+function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
   return (
     <button
       type="button"
-      onClick={() => onChange(!checked)}
-      className="flex items-center gap-2 focus:outline-none"
+      onClick={() => !disabled && onChange(!checked)}
+      className={`flex items-center gap-2 focus:outline-none ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       aria-checked={checked}
       role="switch"
+      disabled={disabled}
     >
       {checked
         ? <ToggleRight size={22} className="text-blue-400" />
@@ -70,6 +73,9 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function Settings() {
+  const { hasRole } = useAuthStore()
+  const isAdmin = hasRole('admin')
+
   const [models, setModels] = useState<ModelConfigState[]>(DEFAULT_MODEL_CONFIGS)
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
@@ -87,30 +93,115 @@ export function Settings() {
   const [approvalExternal, setApprovalExternal] = useState(true)
   const [autoApproveKnown, setAutoApproveKnown] = useState(false)
 
+  // API state
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [saveSuccess, setSaveSuccess] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetchSettings()
+      .then((data) => {
+        // Merge API model configs with local labels
+        setModels((prev) =>
+          prev.map((m) => {
+            const remote = data.modelConfigs.find((c) => c.model === m.model)
+            return remote ? { ...m, enabled: remote.enabled, maxCostPerTask: remote.maxCostPerTask, maxTokens: remote.maxTokens } : m
+          }),
+        )
+        setWorkingTtl(data.memoryPolicy.workingMemoryTtlHours)
+        setEpisodicMax(data.memoryPolicy.episodicMemoryMaxEntries)
+        setSemanticEnabled(data.memoryPolicy.semanticMemoryEnabled)
+        setAutoConsolidate(data.memoryPolicy.autoConsolidation)
+        setApprovalCostThreshold(data.approvalGate.requireApprovalAboveCost)
+        setApprovalDeploy(data.approvalGate.requireApprovalForDeploy)
+        setApprovalExternal(data.approvalGate.requireApprovalForExternal)
+        setAutoApproveKnown(data.approvalGate.autoApproveKnownPatterns)
+      })
+      .catch(() => {
+        // Non-fatal: fall back to defaults if settings API not yet available
+      })
+      .finally(() => setLoading(false))
+  }, [])
+
+  const handleSave = async () => {
+    setSaving(true)
+    setSaveSuccess(false)
+    setSaveError(null)
+    try {
+      await saveSettings({
+        modelConfigs: models.map((m) => ({
+          model: m.model,
+          enabled: m.enabled,
+          maxCostPerTask: m.maxCostPerTask,
+          maxTokens: m.maxTokens,
+        })),
+        memoryPolicy: {
+          workingMemoryTtlHours: workingTtl,
+          episodicMemoryMaxEntries: episodicMax,
+          semanticMemoryEnabled: semanticEnabled,
+          autoConsolidation: autoConsolidate,
+        },
+        approvalGate: {
+          requireApprovalAboveCost: approvalCostThreshold,
+          requireApprovalForDeploy: approvalDeploy,
+          requireApprovalForExternal: approvalExternal,
+          autoApproveKnownPatterns: autoApproveKnown,
+        },
+      })
+      setSaveSuccess(true)
+      setTimeout(() => setSaveSuccess(false), 3000)
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Save failed')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const updateModel = (index: number, field: keyof ModelConfigState, value: unknown) => {
     setModels((prev) => prev.map((m, i) => i === index ? { ...m, [field]: value } : m))
   }
 
   return (
     <div className="p-4 md:p-6 space-y-6 animate-fade-in max-w-3xl">
-      {/* Read-only disclaimer */}
-      <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-sm">
-        <AlertCircle size={15} className="shrink-0" />
-        <span>Settings are read-only in development mode.</span>
-      </div>
+      {/* Role banner */}
+      {!isAdmin && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-sm">
+          <AlertCircle size={15} className="shrink-0" />
+          <span>Read-only — only admins can save settings.</span>
+        </div>
+      )}
+
+      {/* Save feedback */}
+      {saveSuccess && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-sm">
+          <CheckCircle size={15} className="shrink-0" />
+          <span>Settings saved successfully.</span>
+        </div>
+      )}
+      {saveError && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+          <AlertCircle size={15} className="shrink-0" />
+          <span>{saveError}</span>
+        </div>
+      )}
 
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="pl-10 md:pl-0">
           <h1 className="text-xl md:text-2xl font-bold text-slate-100">Settings</h1>
-          <p className="text-sm text-slate-400 mt-0.5">Configure models, memory, and gates</p>
+          <p className="text-sm text-slate-400 mt-0.5">
+            {loading ? 'Loading…' : 'Configure models, memory, and gates'}
+          </p>
         </div>
         <button
-          disabled
-          className="btn-primary gap-2 opacity-40 cursor-not-allowed"
-          title="Settings are read-only in development mode"
+          onClick={handleSave}
+          disabled={!isAdmin || saving || loading}
+          className={`btn-primary gap-2 ${(!isAdmin || saving || loading) ? 'opacity-40 cursor-not-allowed' : ''}`}
+          title={!isAdmin ? 'Admin only' : undefined}
         >
-          <Save size={15} /> Save Changes
+          {saving ? <Loader size={15} className="animate-spin" /> : <Save size={15} />}
+          {saving ? 'Saving…' : 'Save Changes'}
         </button>
       </div>
 
@@ -126,6 +217,7 @@ export function Settings() {
                 placeholder="sk-ant-…"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
+                disabled={!isAdmin}
               />
               <button
                 type="button"
@@ -145,6 +237,7 @@ export function Settings() {
               className="input-field font-mono text-xs"
               value={backendUrl}
               onChange={(e) => setBackendUrl(e.target.value)}
+              disabled={!isAdmin}
             />
           </div>
         </div>
@@ -160,6 +253,7 @@ export function Settings() {
                   <Toggle
                     checked={model.enabled}
                     onChange={(v) => updateModel(i, 'enabled', v)}
+                    disabled={!isAdmin}
                   />
                   <span className="text-sm font-medium text-slate-200">{model.label}</span>
                 </div>
@@ -179,6 +273,7 @@ export function Settings() {
                       className="input-field text-xs h-8 font-mono"
                       value={model.maxCostPerTask}
                       onChange={(e) => updateModel(i, 'maxCostPerTask', parseFloat(e.target.value))}
+                      disabled={!isAdmin}
                     />
                   </div>
                   <div>
@@ -190,6 +285,7 @@ export function Settings() {
                       className="input-field text-xs h-8 font-mono"
                       value={model.maxTokens}
                       onChange={(e) => updateModel(i, 'maxTokens', parseInt(e.target.value))}
+                      disabled={!isAdmin}
                     />
                   </div>
                 </div>
@@ -211,6 +307,7 @@ export function Settings() {
               className="input-field text-xs font-mono"
               value={workingTtl}
               onChange={(e) => setWorkingTtl(parseInt(e.target.value))}
+              disabled={!isAdmin}
             />
           </div>
           <div>
@@ -222,6 +319,7 @@ export function Settings() {
               className="input-field text-xs font-mono"
               value={episodicMax}
               onChange={(e) => setEpisodicMax(parseInt(e.target.value))}
+              disabled={!isAdmin}
             />
           </div>
         </div>
@@ -231,14 +329,14 @@ export function Settings() {
               <p className="text-sm text-slate-300">Semantic memory</p>
               <p className="text-xs text-slate-500">Enable vector-embedding memory for long-term recall</p>
             </div>
-            <Toggle checked={semanticEnabled} onChange={setSemanticEnabled} />
+            <Toggle checked={semanticEnabled} onChange={setSemanticEnabled} disabled={!isAdmin} />
           </div>
           <div className="flex items-center justify-between py-2">
             <div>
               <p className="text-sm text-slate-300">Auto-consolidation</p>
               <p className="text-xs text-slate-500">Automatically move working → episodic → semantic</p>
             </div>
-            <Toggle checked={autoConsolidate} onChange={setAutoConsolidate} />
+            <Toggle checked={autoConsolidate} onChange={setAutoConsolidate} disabled={!isAdmin} />
           </div>
         </div>
       </Section>
@@ -256,6 +354,7 @@ export function Settings() {
                 className="input-field text-xs font-mono w-32"
                 value={approvalCostThreshold}
                 onChange={(e) => setApprovalCostThreshold(parseFloat(e.target.value))}
+                disabled={!isAdmin}
               />
               <span className="text-xs text-slate-500">per task</span>
             </div>
@@ -287,7 +386,7 @@ export function Settings() {
                   <p className="text-sm text-slate-300">{label}</p>
                   <p className="text-xs text-slate-500">{desc}</p>
                 </div>
-                <Toggle checked={value} onChange={onChange} />
+                <Toggle checked={value} onChange={onChange} disabled={!isAdmin} />
               </div>
             ))}
           </div>
@@ -329,11 +428,13 @@ export function Settings() {
       {/* Bottom save */}
       <div className="flex justify-end pb-4">
         <button
-          disabled
-          className="btn-primary gap-2 opacity-40 cursor-not-allowed"
-          title="Settings are read-only in development mode"
+          onClick={handleSave}
+          disabled={!isAdmin || saving || loading}
+          className={`btn-primary gap-2 ${(!isAdmin || saving || loading) ? 'opacity-40 cursor-not-allowed' : ''}`}
+          title={!isAdmin ? 'Admin only' : undefined}
         >
-          <Save size={15} /> Save All Changes
+          {saving ? <Loader size={15} className="animate-spin" /> : <Save size={15} />}
+          {saving ? 'Saving…' : 'Save All Changes'}
         </button>
       </div>
     </div>

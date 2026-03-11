@@ -988,3 +988,35 @@ export async function fetchObservationStats(hours?: number): Promise<Observation
 export async function fetchObservationTopics(): Promise<string[]> {
   return get<string[]>('/observations/topics');
 }
+
+// ─── Settings APIs ───────────────────────────────────────────────────────────
+
+export interface AppSettingsData {
+  modelConfigs: { model: string; enabled: boolean; maxCostPerTask: number; maxTokens: number }[];
+  memoryPolicy: {
+    workingMemoryTtlHours: number;
+    episodicMemoryMaxEntries: number;
+    semanticMemoryEnabled: boolean;
+    autoConsolidation: boolean;
+  };
+  approvalGate: {
+    requireApprovalAboveCost: number;
+    requireApprovalForDeploy: boolean;
+    requireApprovalForExternal: boolean;
+    autoApproveKnownPatterns: boolean;
+  };
+}
+
+export async function fetchSettings(): Promise<AppSettingsData> {
+  return get<AppSettingsData>('/settings/');
+}
+
+export async function saveSettings(data: AppSettingsData): Promise<AppSettingsData> {
+  const response = await fetch(`${API_BASE}/settings/`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) throw new ApiError(response.status, response.statusText, 'Save failed');
+  return response.json();
+}

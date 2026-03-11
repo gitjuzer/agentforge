@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.core.database import close_db, init_db
 from app.core.ws_manager import ConnectionManager, manager
 from app.api import tasks, sprints, chat, auth, users, brainstorm, agents
+from app.api import settings as settings_api
 from app.api import models as models_router
 from app.api import memory, skills
 from app.api.metrics import router as metrics_router
@@ -83,6 +84,7 @@ def create_app() -> FastAPI:
     app.include_router(agents.router, prefix="/api/agents", tags=["agents"])
     app.include_router(metrics_router, prefix="/api/metrics", tags=["metrics"])
     app.include_router(observations_router, prefix="/api/observations", tags=["observations"])
+    app.include_router(settings_api.router, prefix="/api/settings", tags=["settings"])
 
     # ------------------------------------------------------------------
     # Global WebSocket endpoint (system-level notifications / streaming)

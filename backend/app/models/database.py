@@ -148,3 +148,5 @@ from app.models.chat import ChatMessage as ChatMessageModel  # noqa: F401
 from app.models.agent_heartbeat import AgentHeartbeat  # noqa: F401
 # Register Observation model
 from app.models.observation import AgentObservation  # noqa: F401
+# Register AppSettings model
+from app.models.settings import AppSettings  # noqa: F401
