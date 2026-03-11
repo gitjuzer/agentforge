@@ -207,7 +207,10 @@ function toBackendTask(data: Partial<TaskData>): Record<string, unknown> {
   if (data.title !== undefined) out.title = data.title;
   if (data.description !== undefined) out.description = data.description;
   if (data.status !== undefined) out.status = data.status;
-  if (data.priority !== undefined) out.priority = data.priority;
+  if (data.priority !== undefined) {
+    const priorityMap: Record<string, number> = { low: 4, medium: 3, high: 2, critical: 1 };
+    out.priority = typeof data.priority === 'string' ? (priorityMap[data.priority] ?? 3) : data.priority;
+  }
   if (data.storyPoints !== undefined) out.story_points = data.storyPoints;
   if (data.sprintId !== undefined) out.sprint_id = data.sprintId;
   if (data.assignee !== undefined) out.assignee = data.assignee;
@@ -312,7 +315,7 @@ export async function fetchSprints(): Promise<Sprint[]> {
 export async function createSprint(data: SprintData): Promise<Sprint> {
   const payload = {
     name: data.name,
-    goal: data.description || '',
+    goal: data.description || undefined,
     start_date: data.startDate,
     end_date: data.endDate,
   };

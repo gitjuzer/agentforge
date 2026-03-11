@@ -23,11 +23,14 @@ class ConnectionManager:
         logger.info("WebSocket client disconnected. Total: %d", len(self.active_connections))
 
     async def broadcast(self, message: str) -> None:
+        dead: list[WebSocket] = []
         for connection in list(self.active_connections):
             try:
                 await connection.send_text(message)
             except Exception:
-                self.disconnect(connection)
+                dead.append(connection)
+        for conn in dead:
+            self.disconnect(conn)
 
 
 manager = ConnectionManager()

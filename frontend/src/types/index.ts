@@ -239,7 +239,7 @@ export interface FilterState {
 }
 
 export interface WebSocketMessage {
-  type: 'task_update' | 'chat_message' | 'agent_status' | 'metric_update' | 'error'
+  type: 'task_update' | 'chat_message' | 'agent_status' | 'metric_update' | 'error' | 'sprint_update' | 'brainstorm_update' | 'observation' | 'pong' | 'ack'
   payload: unknown
   timestamp: string
 }
