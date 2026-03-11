@@ -1,14 +1,21 @@
-import { useEffect, useState } from 'react'
-import { TrendingUp, Cpu, Database, DollarSign, Award, AlertTriangle, Loader2 } from 'lucide-react'
-import { fetchModelMetrics, fetchSkillMatrix, fetchMemoryStats } from '../utils/api'
-import type { ModelMetricsData, CostHistoryEntry, SkillMatrixEntry, MemoryStats } from '../utils/api'
+import { useEffect, useState, useCallback } from 'react'
+import {
+  TrendingUp, Database, AlertTriangle, Loader2,
+  CheckCircle2, Clock, Zap, Users, Lightbulb, Activity,
+} from 'lucide-react'
+import {
+  fetchDashboardMetrics,
+  fetchSkillMatrix,
+  fetchMemoryStats,
+} from '../utils/api'
+import type { DashboardMetrics, SkillMatrixEntry, MemoryStats } from '../utils/api'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-const MODEL_DISPLAY: Record<string, { label: string; color: string; badgeClass: string }> = {
-  opus:   { label: 'Claude Opus',   color: 'bg-purple-500',  badgeClass: 'badge-purple' },
-  sonnet: { label: 'Claude Sonnet', color: 'bg-blue-500',    badgeClass: 'badge-blue' },
-  haiku:  { label: 'Claude Haiku',  color: 'bg-emerald-500', badgeClass: 'badge-green' },
+function formatCycleTime(hours: number): string {
+  if (hours < 1) return `${Math.round(hours * 60)}m`
+  if (hours < 24) return `${hours.toFixed(1)}h`
+  return `${(hours / 24).toFixed(1)}d`
 }
 
 function buildSkillMatrix(entries: SkillMatrixEntry[]): Record<string, Record<string, number>> {
@@ -63,21 +70,53 @@ function HeatCell({ score }: { score: number }) {
   )
 }
 
-function CostBar({ data, maxTotal }: { data: CostHistoryEntry; maxTotal: number }) {
-  const total = data.opus + data.sonnet + data.haiku
-  const heightPct = maxTotal > 0 ? (total / maxTotal) * 100 : 0
+const STATUS_COLORS: Record<string, string> = {
+  backlog: 'bg-slate-500',
+  todo: 'bg-blue-500',
+  in_progress: 'bg-yellow-500',
+  review: 'bg-purple-500',
+  done: 'bg-emerald-500',
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  backlog: 'Backlog',
+  todo: 'To Do',
+  in_progress: 'In Progress',
+  review: 'Review',
+  done: 'Done',
+}
+
+const PRIORITY_COLORS: Record<string, string> = {
+  low: 'bg-slate-400',
+  medium: 'bg-blue-400',
+  high: 'bg-orange-400',
+  critical: 'bg-red-500',
+}
+
+function HorizontalBar({
+  label,
+  value,
+  total,
+  color,
+}: {
+  label: string
+  value: number
+  total: number
+  color: string
+}) {
+  const pct = total > 0 ? Math.round((value / total) * 100) : 0
   return (
-    <div className="flex flex-col items-center gap-1 flex-1">
-      <span className="text-[10px] text-slate-500">${total.toFixed(2)}</span>
-      <div
-        className="w-full rounded-t-sm overflow-hidden flex flex-col-reverse"
-        style={{ height: `${Math.max(heightPct, 4)}%`, minHeight: '4px', maxHeight: '100%' }}
-      >
-        <div className="bg-emerald-500" style={{ flex: data.haiku }} />
-        <div className="bg-blue-500"   style={{ flex: data.sonnet }} />
-        <div className="bg-purple-500" style={{ flex: data.opus }} />
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-slate-400 capitalize">{label}</span>
+        <span className="font-mono text-slate-300">{value} <span className="text-slate-600">({pct}%)</span></span>
       </div>
-      <span className="text-[10px] text-slate-600">{data.date}</span>
+      <div className="h-2 bg-slate-700 rounded-full overflow-hidden">
+        <div
+          className={`h-full rounded-full transition-all duration-700 ${color}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
     </div>
   )
 }
@@ -85,25 +124,31 @@ function CostBar({ data, maxTotal }: { data: CostHistoryEntry; maxTotal: number 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function Metrics() {
-  const [modelMetrics, setModelMetrics] = useState<ModelMetricsData[]>([])
-  const [costHistory, setCostHistory] = useState<CostHistoryEntry[]>([])
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null)
   const [skillEntries, setSkillEntries] = useState<SkillMatrixEntry[]>([])
   const [memoryStats, setMemoryStats] = useState<MemoryStats | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [skillsLoading, setSkillsLoading] = useState(true)
   const [memoryLoading, setMemoryLoading] = useState(true)
   const [skillsError, setSkillsError] = useState<string | null>(null)
   const [memoryError, setMemoryError] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetchModelMetrics()
+  const loadMetrics = useCallback(() => {
+    fetchDashboardMetrics()
       .then((data) => {
-        setModelMetrics(data.models || [])
-        setCostHistory(data.costHistory || [])
+        setMetrics(data)
+        setError(null)
       })
-      .catch(() => {})
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load metrics'))
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    loadMetrics()
+    const interval = setInterval(loadMetrics, 30_000)
+    return () => clearInterval(interval)
+  }, [loadMetrics])
 
   useEffect(() => {
     fetchSkillMatrix()
@@ -124,17 +169,6 @@ export function Metrics() {
   const memoryTiers = memoryStats ? buildMemoryTiers(memoryStats) : []
   const totalMemoryEntries = memoryStats?.total_entries ?? 0
 
-  const totalCost = modelMetrics.reduce((s, m) => s + m.totalCost, 0)
-  const totalTasks = modelMetrics.reduce((s, m) => s + m.totalTasks, 0)
-  const avgSuccess = modelMetrics.length > 0
-    ? modelMetrics.reduce((s, m) => s + m.successRate, 0) / modelMetrics.length
-    : 0
-  const totalTokens = modelMetrics.reduce((s, m) => s + m.totalTokens, 0)
-
-  const costHistoryMaxTotal = costHistory.length > 0
-    ? Math.max(...costHistory.map((d) => d.opus + d.sonnet + d.haiku))
-    : 1
-
   if (loading) {
     return (
       <div className="p-6 flex items-center justify-center h-full">
@@ -143,21 +177,57 @@ export function Metrics() {
     )
   }
 
+  if (error || !metrics) {
+    return (
+      <div className="p-6 flex items-center justify-center h-full">
+        <p className="text-red-400 text-sm">{error ?? 'No data available'}</p>
+      </div>
+    )
+  }
+
+  const { task_summary, velocity, sprint_health, agent_activity, brainstorm_stats } = metrics
+  const totalStatusCount = Object.values(task_summary.by_status).reduce((a, b) => a + b, 0)
+  const totalPriorityCount = Object.values(task_summary.by_priority).reduce((a, b) => a + b, 0)
+
   return (
     <div className="p-4 md:p-6 space-y-6 animate-fade-in">
       {/* Header */}
       <div className="pl-10 md:pl-0">
         <h1 className="text-xl md:text-2xl font-bold text-slate-100">Metrics</h1>
-        <p className="text-sm text-slate-400 mt-0.5">Live agent performance data</p>
+        <p className="text-sm text-slate-400 mt-0.5">Live project performance data</p>
       </div>
 
-      {/* Summary row */}
+      {/* Top stat cards */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
         {[
-          { label: 'Total Tasks',    value: totalTasks,                          sub: 'across all models', icon: Award,      color: 'text-blue-400' },
-          { label: 'Avg Success',    value: `${avgSuccess.toFixed(1)}%`,         sub: 'across models',     icon: TrendingUp, color: 'text-emerald-400' },
-          { label: 'Total Cost',     value: `$${totalCost.toFixed(2)}`,          sub: 'all time',          icon: DollarSign, color: 'text-yellow-400' },
-          { label: 'Memory Entries', value: memoryLoading ? '...' : totalMemoryEntries, sub: 'across all tiers', icon: Database, color: 'text-purple-400' },
+          {
+            label: 'Total Tasks',
+            value: task_summary.total,
+            sub: `${task_summary.by_status.done ?? 0} done`,
+            icon: CheckCircle2,
+            color: 'text-blue-400',
+          },
+          {
+            label: 'Completion Rate',
+            value: `${task_summary.completion_rate.toFixed(1)}%`,
+            sub: `avg ${task_summary.avg_story_points.toFixed(1)} pts/task`,
+            icon: TrendingUp,
+            color: 'text-emerald-400',
+          },
+          {
+            label: 'Velocity',
+            value: velocity.tasks_done_last_7d,
+            sub: 'tasks this week',
+            icon: Zap,
+            color: 'text-yellow-400',
+          },
+          {
+            label: 'Avg Cycle Time',
+            value: formatCycleTime(velocity.avg_cycle_time_hours),
+            sub: 'per task',
+            icon: Clock,
+            color: 'text-purple-400',
+          },
         ].map(({ label, value, sub, icon: Icon, color }) => (
           <div key={label} className="card flex items-start gap-4">
             <div className={`p-2.5 rounded-lg bg-slate-700/60 ${color}`}><Icon size={18} /></div>
@@ -170,73 +240,128 @@ export function Metrics() {
         ))}
       </div>
 
-      {/* Model performance table */}
+      {/* Task Distribution */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        {/* By Status */}
+        <div className="card space-y-3">
+          <h2 className="section-title flex items-center gap-2 mb-4">
+            <CheckCircle2 size={16} className="text-blue-400" />
+            Tasks by Status
+          </h2>
+          {Object.entries(task_summary.by_status).map(([status, count]) => (
+            <HorizontalBar
+              key={status}
+              label={STATUS_LABELS[status] ?? status}
+              value={count}
+              total={totalStatusCount}
+              color={STATUS_COLORS[status] ?? 'bg-slate-500'}
+            />
+          ))}
+        </div>
+
+        {/* By Priority */}
+        <div className="card space-y-3">
+          <h2 className="section-title flex items-center gap-2 mb-4">
+            <AlertTriangle size={16} className="text-orange-400" />
+            Tasks by Priority
+          </h2>
+          {Object.entries(task_summary.by_priority).map(([priority, count]) => (
+            <HorizontalBar
+              key={priority}
+              label={priority}
+              value={count}
+              total={totalPriorityCount}
+              color={PRIORITY_COLORS[priority] ?? 'bg-slate-500'}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Sprint Health */}
+      {sprint_health.active_sprint !== null && (
+        <div className="card">
+          <h2 className="section-title flex items-center gap-2 mb-4">
+            <Activity size={16} className="text-emerald-400" />
+            Sprint Health
+          </h2>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+            <div>
+              <span className="font-semibold text-slate-200">{sprint_health.active_sprint}</span>
+              <span className="ml-2 text-xs text-slate-500">
+                {sprint_health.done_in_sprint} / {sprint_health.tasks_in_sprint} tasks done
+              </span>
+            </div>
+            <span className="text-sm font-mono text-slate-300">{sprint_health.sprint_progress}%</span>
+          </div>
+          <div className="h-3 bg-slate-700 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-emerald-500 rounded-full transition-all duration-700"
+              style={{ width: `${sprint_health.sprint_progress}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Velocity */}
       <div className="card">
         <h2 className="section-title flex items-center gap-2 mb-4">
-          <Cpu size={16} className="text-blue-400" />
-          Model Performance Comparison
+          <Zap size={16} className="text-yellow-400" />
+          Velocity
         </h2>
-        {modelMetrics.length === 0 ? (
-          <p className="text-slate-500 text-sm">No model performance data yet.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs text-slate-500 uppercase tracking-wide border-b border-slate-700">
-                  <th className="pb-3 pr-4 font-medium">Model</th>
-                  <th className="pb-3 pr-4 font-medium text-right">Tasks Done</th>
-                  <th className="pb-3 pr-4 font-medium text-right">Success Rate</th>
-                  <th className="pb-3 pr-4 font-medium text-right">Avg Response</th>
-                  <th className="pb-3 pr-4 font-medium text-right">Total Tokens</th>
-                  <th className="pb-3 font-medium text-right">Cost</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-700/60">
-                {modelMetrics.map((row) => {
-                  const display = MODEL_DISPLAY[row.model] || { label: row.model, color: 'bg-slate-500', badgeClass: '' }
-                  return (
-                    <tr key={row.model} className="group hover:bg-slate-700/20 transition-colors">
-                      <td className="py-3 pr-4">
-                        <div className="flex items-center gap-2">
-                          <span className={`w-2 h-2 rounded-full ${display.color}`} />
-                          <span className="font-medium text-slate-200">{display.label}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 pr-4 text-right font-mono text-slate-300">{row.totalTasks}</td>
-                      <td className="py-3 pr-4 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <div className="w-16 h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                            <div className={`h-full ${display.color} rounded-full`} style={{ width: `${row.successRate}%` }} />
-                          </div>
-                          <span className="font-mono text-slate-300">{row.successRate}%</span>
-                        </div>
-                      </td>
-                      <td className="py-3 pr-4 text-right font-mono text-slate-400">
-                        {row.avgLatencyMs >= 1000 ? `${(row.avgLatencyMs / 1000).toFixed(1)}s` : `${row.avgLatencyMs}ms`}
-                      </td>
-                      <td className="py-3 pr-4 text-right font-mono text-slate-400">
-                        {row.totalTokens >= 1000 ? `${(row.totalTokens / 1000).toFixed(0)}K` : row.totalTokens}
-                      </td>
-                      <td className="py-3 text-right font-mono text-slate-300">${row.totalCost.toFixed(2)}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-              <tfoot className="border-t border-slate-700">
-                <tr className="text-slate-400 text-xs">
-                  <td className="pt-2.5 pr-4 font-semibold text-slate-300">Total</td>
-                  <td className="pt-2.5 pr-4 text-right font-mono font-semibold text-slate-200">{totalTasks}</td>
-                  <td className="pt-2.5 pr-4 text-right font-mono text-slate-400">{avgSuccess.toFixed(1)}% avg</td>
-                  <td className="pt-2.5 pr-4" />
-                  <td className="pt-2.5 pr-4 text-right font-mono text-slate-400">
-                    {totalTokens >= 1000 ? `${(totalTokens / 1000).toFixed(0)}K` : totalTokens}
-                  </td>
-                  <td className="pt-2.5 text-right font-mono font-semibold text-slate-200">${totalCost.toFixed(2)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          {[
+            { label: 'Tasks (7d)', value: velocity.tasks_done_last_7d },
+            { label: 'Tasks (30d)', value: velocity.tasks_done_last_30d },
+            { label: 'Story Pts (7d)', value: velocity.story_points_done_last_7d },
+            { label: 'Story Pts (30d)', value: velocity.story_points_done_last_30d },
+          ].map(({ label, value }) => (
+            <div key={label} className="bg-slate-700/40 rounded-lg p-3 text-center">
+              <p className="stat-value text-2xl">{value}</p>
+              <p className="stat-label mt-1">{label}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Agent Activity */}
+      <div className="card">
+        <h2 className="section-title flex items-center gap-2 mb-4">
+          <Users size={16} className="text-blue-400" />
+          Agent Activity
+        </h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          {[
+            { label: 'Total Agents', value: agent_activity.total_agents, color: 'text-slate-300' },
+            { label: 'Active Now', value: agent_activity.active_agents, color: 'text-emerald-400' },
+            { label: 'Chat Messages', value: agent_activity.total_chat_messages, color: 'text-slate-300' },
+            { label: 'Agent Msgs (24h)', value: agent_activity.agent_messages_last_24h, color: 'text-blue-400' },
+          ].map(({ label, value, color }) => (
+            <div key={label} className="bg-slate-700/40 rounded-lg p-3 text-center">
+              <p className={`stat-value text-2xl ${color}`}>{value}</p>
+              <p className="stat-label mt-1">{label}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Brainstorm Stats */}
+      <div className="card">
+        <h2 className="section-title flex items-center gap-2 mb-4">
+          <Lightbulb size={16} className="text-yellow-400" />
+          Brainstorm Stats
+        </h2>
+        <div className="grid grid-cols-3 gap-4">
+          {[
+            { label: 'Total Sessions', value: brainstorm_stats.total_sessions },
+            { label: 'Total Ideas', value: brainstorm_stats.total_ideas },
+            { label: 'Avg Ideas / Session', value: brainstorm_stats.avg_ideas_per_session.toFixed(1) },
+          ].map(({ label, value }) => (
+            <div key={label} className="bg-slate-700/40 rounded-lg p-3 text-center">
+              <p className="stat-value text-2xl">{value}</p>
+              <p className="stat-label mt-1">{label}</p>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Skill heatmap + Memory stats */}
@@ -282,11 +407,11 @@ export function Metrics() {
           <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-700/60">
             <span className="text-[10px] text-slate-600">Score scale:</span>
             {[
-              { label: '90+',  cls: 'bg-emerald-500/80' },
-              { label: '75+',  cls: 'bg-blue-500/70' },
-              { label: '60+',  cls: 'bg-yellow-500/60' },
-              { label: '40+',  cls: 'bg-orange-500/50' },
-              { label: '<40',  cls: 'bg-red-500/40' },
+              { label: '90+', cls: 'bg-emerald-500/80' },
+              { label: '75+', cls: 'bg-blue-500/70' },
+              { label: '60+', cls: 'bg-yellow-500/60' },
+              { label: '40+', cls: 'bg-orange-500/50' },
+              { label: '<40', cls: 'bg-red-500/40' },
             ].map(({ label, cls }) => (
               <div key={label} className="flex items-center gap-1">
                 <div className={`w-3 h-3 rounded-sm ${cls}`} />
@@ -301,6 +426,9 @@ export function Metrics() {
           <h2 className="section-title flex items-center gap-2">
             <Database size={16} className="text-purple-400" />
             Memory Usage
+            {!memoryLoading && (
+              <span className="ml-auto text-xs font-normal text-slate-500">{totalMemoryEntries} total entries</span>
+            )}
           </h2>
           {memoryLoading ? (
             <p className="text-slate-400 text-sm">Loading...</p>
@@ -337,43 +465,6 @@ export function Metrics() {
             })
           )}
         </div>
-      </div>
-
-      {/* Cost chart */}
-      <div className="card">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="section-title flex items-center gap-2">
-            <DollarSign size={16} className="text-yellow-400" />
-            Cost Tracking
-          </h2>
-          <div className="flex items-center gap-3">
-            {[
-              { label: 'Opus',   cls: 'bg-purple-500' },
-              { label: 'Sonnet', cls: 'bg-blue-500' },
-              { label: 'Haiku',  cls: 'bg-emerald-500' },
-            ].map(({ label, cls }) => (
-              <div key={label} className="flex items-center gap-1.5 text-xs text-slate-400">
-                <div className={`w-2.5 h-2.5 rounded-sm ${cls}`} />
-                {label}
-              </div>
-            ))}
-          </div>
-        </div>
-        {costHistory.length === 0 ? (
-          <p className="text-slate-500 text-sm text-center py-8">No cost data recorded yet.</p>
-        ) : (
-          <>
-            <div className="h-32 flex items-end gap-1.5">
-              {costHistory.map((d) => (
-                <CostBar key={d.date} data={d} maxTotal={costHistoryMaxTotal} />
-              ))}
-            </div>
-            <div className="mt-3 pt-3 border-t border-slate-700/60 flex justify-between text-xs text-slate-500">
-              <span>Total: ${costHistory.reduce((s, d) => s + d.opus + d.sonnet + d.haiku, 0).toFixed(2)}</span>
-              <span>Daily avg: ${(costHistory.reduce((s, d) => s + d.opus + d.sonnet + d.haiku, 0) / costHistory.length).toFixed(2)}</span>
-            </div>
-          </>
-        )}
       </div>
     </div>
   )

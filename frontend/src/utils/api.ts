@@ -778,3 +778,43 @@ export async function postChatMessage(data: {
   const resp = await post<BackendChatMessage>('/chat/messages', data);
   return mapChatMessage(resp);
 }
+
+// ─── Dashboard Metrics ──────────────────────────────────────────────────────
+
+export interface DashboardMetrics {
+  task_summary: {
+    total: number
+    by_status: Record<string, number>
+    by_priority: Record<string, number>
+    avg_story_points: number
+    completion_rate: number
+  }
+  velocity: {
+    tasks_done_last_7d: number
+    tasks_done_last_30d: number
+    story_points_done_last_7d: number
+    story_points_done_last_30d: number
+    avg_cycle_time_hours: number
+  }
+  sprint_health: {
+    active_sprint: string | null
+    sprint_progress: number
+    tasks_in_sprint: number
+    done_in_sprint: number
+  }
+  agent_activity: {
+    total_agents: number
+    active_agents: number
+    total_chat_messages: number
+    agent_messages_last_24h: number
+  }
+  brainstorm_stats: {
+    total_sessions: number
+    total_ideas: number
+    avg_ideas_per_session: number
+  }
+}
+
+export async function fetchDashboardMetrics(): Promise<DashboardMetrics> {
+  return get<DashboardMetrics>('/metrics/dashboard')
+}

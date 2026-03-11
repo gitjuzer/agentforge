@@ -20,6 +20,7 @@ from app.core.ws_manager import ConnectionManager, manager
 from app.api import tasks, sprints, chat, auth, users, brainstorm, agents
 from app.api import models as models_router
 from app.api import memory, skills
+from app.api.metrics import router as metrics_router
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,7 @@ def create_app() -> FastAPI:
     app.include_router(users.router, prefix="/api/users", tags=["users"])
     app.include_router(brainstorm.router, prefix="/api/brainstorm", tags=["brainstorm"])
     app.include_router(agents.router, prefix="/api/agents", tags=["agents"])
+    app.include_router(metrics_router, prefix="/api/metrics", tags=["metrics"])
 
     # ------------------------------------------------------------------
     # Global WebSocket endpoint (system-level notifications / streaming)
