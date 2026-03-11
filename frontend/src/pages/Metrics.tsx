@@ -8,10 +8,12 @@ import {
   fetchSkillMatrix,
   fetchMemoryStats,
   fetchObservationStats,
+  fetchObservationTopics,
+  fetchObservations,
   fetchModelMetrics,
   triggerCalibration,
 } from '../utils/api'
-import type { DashboardMetrics, SkillMatrixEntry, MemoryStats, ObservationStats, ModelMetricsData, ModelMetricsResponse } from '../utils/api'
+import type { DashboardMetrics, SkillMatrixEntry, MemoryStats, ObservationStats, AgentObservation, ModelMetricsData, ModelMetricsResponse } from '../utils/api'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -138,6 +140,9 @@ export function Metrics() {
   const [memoryError, setMemoryError] = useState<string | null>(null)
   const [obsStats, setObsStats] = useState<ObservationStats | null>(null)
   const [modelMetrics, setModelMetrics] = useState<ModelMetricsResponse | null>(null)
+  const [obsTopics, setObsTopics] = useState<string[]>([])
+  const [selectedTopic, setSelectedTopic] = useState<string>('')
+  const [filteredObs, setFilteredObs] = useState<AgentObservation[]>([])
   const [calibrating, setCalibrating] = useState(false)
   const [calibrateStatus, setCalibrateStatus] = useState<'idle' | 'success' | 'error'>('idle')
 
@@ -176,6 +181,22 @@ export function Metrics() {
       .then(setObsStats)
       .catch(() => { /* endpoint may not exist yet */ })
   }, [])
+
+  useEffect(() => {
+    fetchObservationTopics()
+      .then(setObsTopics)
+      .catch(() => { /* endpoint may not exist yet */ })
+  }, [])
+
+  useEffect(() => {
+    if (!selectedTopic) {
+      setFilteredObs([])
+      return
+    }
+    fetchObservations({ topic: selectedTopic, limit: 20 })
+      .then(setFilteredObs)
+      .catch(() => setFilteredObs([]))
+  }, [selectedTopic])
 
   useEffect(() => {
     fetchModelMetrics()
@@ -585,15 +606,29 @@ export function Metrics() {
 
       {/* Agent Observation Bus */}
       <div className="card">
-        <h2 className="section-title flex items-center gap-2 mb-4">
-          <Eye size={16} className="text-cyan-400" />
-          Agent Observation Bus
-          {obsStats && (
-            <span className="ml-auto text-xs font-normal text-slate-500">
-              {obsStats.totalObservations} total observations
-            </span>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="section-title flex items-center gap-2">
+            <Eye size={16} className="text-cyan-400" />
+            Agent Observation Bus
+            {obsStats && (
+              <span className="ml-2 text-xs font-normal text-slate-500">
+                {obsStats.totalObservations} total
+              </span>
+            )}
+          </h2>
+          {obsTopics.length > 0 && (
+            <select
+              value={selectedTopic}
+              onChange={(e) => setSelectedTopic(e.target.value)}
+              className="text-xs bg-slate-700 text-slate-300 rounded px-2 py-1 border border-slate-600 focus:outline-none focus:border-cyan-500"
+            >
+              <option value="">All topics</option>
+              {obsTopics.map((topic) => (
+                <option key={topic} value={topic}>{topic}</option>
+              ))}
+            </select>
           )}
-        </h2>
+        </div>
         {!obsStats || obsStats.totalObservations === 0 ? (
           <p className="text-slate-500 text-sm">
             No observations recorded yet. Agent observations will appear here as agents perform tasks.
@@ -641,9 +676,11 @@ export function Metrics() {
 
             {/* Recent Observations */}
             <div>
-              <h3 className="text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">Recent Observations</h3>
+              <h3 className="text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">
+                {selectedTopic ? `Observations: ${selectedTopic}` : 'Recent Observations'}
+              </h3>
               <div className="space-y-2">
-                {obsStats.recentObservations.slice(0, 5).map((obs) => {
+                {(selectedTopic && filteredObs.length > 0 ? filteredObs.slice(0, 10) : obsStats.recentObservations.slice(0, 5)).map((obs) => {
                   const modelBadgeColor = obs.agentModel.includes('opus')
                     ? 'bg-purple-500/20 text-purple-300'
                     : obs.agentModel.includes('sonnet')
@@ -678,6 +715,9 @@ export function Metrics() {
                     </div>
                   )
                 })}
+                {selectedTopic && filteredObs.length === 0 && (
+                  <p className="text-slate-500 text-xs">No observations for topic "{selectedTopic}"</p>
+                )}
               </div>
             </div>
           </div>
