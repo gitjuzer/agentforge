@@ -1,13 +1,16 @@
 """Alembic environment configuration with async support."""
 
 import asyncio
+import os
 from logging.config import fileConfig
 
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import context
-from app.core.database import Base
+
+# Import all models so Base.metadata has all tables registered
+from app.models.database import Base  # noqa: F401 — triggers model imports at bottom of file
 
 # This is the Alembic Config object
 config = context.config
@@ -20,14 +23,23 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+def get_url() -> str:
+    """Get database URL from environment, falling back to alembic.ini."""
+    return os.environ.get(
+        "DATABASE_URL",
+        config.get_main_option("sqlalchemy.url", "sqlite+aiosqlite:///./dev.db"),
+    )
+
+
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
-    url = config.get_main_option("sqlalchemy.url")
+    url = get_url()
     context.configure(
         url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        render_as_batch=True,  # Required for SQLite ALTER TABLE support
     )
 
     with context.begin_transaction():
@@ -36,7 +48,11 @@ def run_migrations_offline() -> None:
 
 def do_run_migrations(connection):
     """Run migrations with the given connection."""
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        render_as_batch=True,  # Required for SQLite ALTER TABLE support
+    )
 
     with context.begin_transaction():
         context.run_migrations()
@@ -44,11 +60,8 @@ def do_run_migrations(connection):
 
 async def run_migrations_online() -> None:
     """Run migrations in 'online' mode with async support."""
-    configuration = config.get_section(config.config_ini_section)
-    configuration["sqlalchemy.url"] = config.get_main_option("sqlalchemy.url")
-
     connectable = create_async_engine(
-        config.get_main_option("sqlalchemy.url"),
+        get_url(),
         poolclass=pool.NullPool,
     )
 
