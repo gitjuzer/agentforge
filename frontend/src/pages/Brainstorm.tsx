@@ -15,6 +15,9 @@ import {
   FileText,
   Link2,
   Star,
+  CheckSquare,
+  Square,
+  ArrowRightCircle,
 } from 'lucide-react'
 import { useBrainstormStore } from '@/stores/brainstormStore'
 import { useAuthStore } from '@/stores/authStore'
@@ -351,6 +354,7 @@ function SessionView() {
   const evaluateIdeaAction = useBrainstormStore((s) => s.evaluateIdea)
   const aiEvaluate = useBrainstormStore((s) => s.aiEvaluate)
   const synthesizeAction = useBrainstormStore((s) => s.synthesize)
+  const convertIdeas = useBrainstormStore((s) => s.convertIdeas)
 
   const [newIdea, setNewIdea] = useState('')
   const [ideaType, setIdeaType] = useState<string>('new')
@@ -358,6 +362,26 @@ function SessionView() {
   const [focus, setFocus] = useState('')
   const [hmwQuestions, setHmwQuestions] = useState<string[]>([])
   const [customHmw, setCustomHmw] = useState('')
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [convertResult, setConvertResult] = useState<{ created: number; tasks: { id: string; title: string }[] } | null>(null)
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const handleConvert = async () => {
+    if (selectedIds.size === 0) return
+    const result = await convertIdeas([...selectedIds])
+    if (result) {
+      setConvertResult(result)
+      setSelectedIds(new Set())
+    }
+  }
 
   if (!activeSession) return null
 
@@ -771,7 +795,24 @@ function SessionView() {
                 <><FileText size={14} />Generate Proposals</>
               )}
             </button>
+            {combinedIdeas.length > 0 && (
+              <button onClick={handleConvert} disabled={isGenerating || selectedIds.size === 0}
+                className="btn-secondary flex items-center gap-1.5 disabled:opacity-40">
+                <ArrowRightCircle size={14} />
+                Convert to Tasks{selectedIds.size > 0 && ` (${selectedIds.size})`}
+              </button>
+            )}
           </div>
+
+          {/* Convert success banner */}
+          {convertResult && (
+            <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 flex items-center justify-between">
+              <span className="text-sm text-emerald-400">
+                Created {convertResult.created} task{convertResult.created !== 1 ? 's' : ''}: {convertResult.tasks.map((t) => t.title).join(', ')}
+              </span>
+              <button onClick={() => setConvertResult(null)} className="text-xs text-slate-500 hover:text-slate-300">Dismiss</button>
+            </div>
+          )}
 
           {/* Synthesized proposals */}
           {combinedIdeas.length > 0 && (
@@ -780,13 +821,29 @@ function SessionView() {
                 <FileText size={14} className="text-blue-400" />
                 <span className="text-sm font-medium text-blue-400">Proposals</span>
                 <div className="flex-1 h-px bg-slate-800" />
+                {combinedIdeas.length > 1 && (
+                  <button onClick={() => {
+                    if (selectedIds.size === combinedIdeas.length) setSelectedIds(new Set())
+                    else setSelectedIds(new Set(combinedIdeas.map((i) => i.id)))
+                  }} className="text-[10px] text-slate-500 hover:text-slate-300">
+                    {selectedIds.size === combinedIdeas.length ? 'Deselect all' : 'Select all'}
+                  </button>
+                )}
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {combinedIdeas.map((proposal) => {
                   const proposalScore = combinedScore(proposal)
+                  const isSelected = selectedIds.has(proposal.id)
                   return (
-                    <div key={proposal.id} className="p-5 rounded-lg border border-blue-500/30 bg-blue-500/5">
-                      <p className="text-sm text-slate-200 leading-relaxed">{proposal.content}</p>
+                    <div key={proposal.id}
+                      onClick={() => toggleSelect(proposal.id)}
+                      className={`p-5 rounded-lg border cursor-pointer transition-colors ${
+                        isSelected ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-blue-500/30 bg-blue-500/5 hover:border-blue-500/50'
+                      }`}>
+                      <div className="flex items-start gap-2">
+                        {isSelected ? <CheckSquare size={16} className="text-emerald-400 shrink-0 mt-0.5" /> : <Square size={16} className="text-slate-600 shrink-0 mt-0.5" />}
+                        <p className="text-sm text-slate-200 leading-relaxed">{proposal.content}</p>
+                      </div>
                       {proposalScore !== null && (
                         <div className={`mt-3 flex items-center gap-2 text-xs px-2 py-1 rounded ${scoreBgColor(proposalScore)}`}>
                           <Star size={10} className={scoreColor(proposalScore)} />
@@ -857,6 +914,26 @@ function SessionView() {
             </div>
           </div>
 
+          {/* Convert button + success banner */}
+          {(combinedIdeas.length > 0 || ideas.length > 0) && (
+            <div className="flex items-center gap-2">
+              <button onClick={handleConvert} disabled={isGenerating || selectedIds.size === 0}
+                className="btn-primary flex items-center gap-1.5 disabled:opacity-40">
+                <ArrowRightCircle size={14} />
+                Convert to Tasks{selectedIds.size > 0 && ` (${selectedIds.size})`}
+              </button>
+            </div>
+          )}
+
+          {convertResult && (
+            <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 flex items-center justify-between">
+              <span className="text-sm text-emerald-400">
+                Created {convertResult.created} task{convertResult.created !== 1 ? 's' : ''}: {convertResult.tasks.map((t) => t.title).join(', ')}
+              </span>
+              <button onClick={() => setConvertResult(null)} className="text-xs text-slate-500 hover:text-slate-300">Dismiss</button>
+            </div>
+          )}
+
           {/* Top proposals */}
           {combinedIdeas.length > 0 && (
             <div>
@@ -864,15 +941,31 @@ function SessionView() {
                 <FileText size={14} className="text-blue-400" />
                 <span className="text-sm font-medium text-blue-400">Final Proposals</span>
                 <div className="flex-1 h-px bg-slate-800" />
+                {combinedIdeas.length > 1 && (
+                  <button onClick={() => {
+                    if (selectedIds.size === combinedIdeas.length) setSelectedIds(new Set())
+                    else setSelectedIds(new Set(combinedIdeas.map((i) => i.id)))
+                  }} className="text-[10px] text-slate-500 hover:text-slate-300">
+                    {selectedIds.size === combinedIdeas.length ? 'Deselect all' : 'Select all'}
+                  </button>
+                )}
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {combinedIdeas
                   .sort((a, b) => (combinedScore(b) ?? -1) - (combinedScore(a) ?? -1))
                   .map((proposal) => {
                     const proposalScore = combinedScore(proposal)
+                    const isSelected = selectedIds.has(proposal.id)
                     return (
-                      <div key={proposal.id} className="p-5 rounded-lg border border-blue-500/30 bg-blue-500/5">
-                        <p className="text-sm text-slate-200 leading-relaxed">{proposal.content}</p>
+                      <div key={proposal.id}
+                        onClick={() => toggleSelect(proposal.id)}
+                        className={`p-5 rounded-lg border cursor-pointer transition-colors ${
+                          isSelected ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-blue-500/30 bg-blue-500/5 hover:border-blue-500/50'
+                        }`}>
+                        <div className="flex items-start gap-2">
+                          {isSelected ? <CheckSquare size={16} className="text-emerald-400 shrink-0 mt-0.5" /> : <Square size={16} className="text-slate-600 shrink-0 mt-0.5" />}
+                          <p className="text-sm text-slate-200 leading-relaxed">{proposal.content}</p>
+                        </div>
                         {proposalScore !== null && (
                           <div className={`mt-3 flex items-center gap-2 text-xs px-2 py-1 rounded ${scoreBgColor(proposalScore)}`}>
                             <Star size={10} className={scoreColor(proposalScore)} />
@@ -886,24 +979,47 @@ function SessionView() {
             </div>
           )}
 
-          {/* Top scored ideas */}
-          {ideas.filter((i) => combinedScore(i) !== null).length > 0 && (
+          {/* All ideas (selectable for conversion) */}
+          {ideas.length > 0 && (
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <Star size={14} className="text-amber-400" />
-                <span className="text-sm font-medium text-amber-400">Top Scored Ideas</span>
+                <Lightbulb size={14} className="text-amber-400" />
+                <span className="text-sm font-medium text-amber-400">Ideas ({ideas.length})</span>
                 <div className="flex-1 h-px bg-slate-800" />
+                <button onClick={() => {
+                  const allIds = ideas.map((i) => i.id)
+                  if (allIds.every((id) => selectedIds.has(id))) setSelectedIds(new Set())
+                  else setSelectedIds(new Set([...selectedIds, ...allIds]))
+                }} className="text-[10px] text-slate-500 hover:text-slate-300">
+                  {ideas.every((i) => selectedIds.has(i.id)) ? 'Deselect all' : 'Select all ideas'}
+                </button>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
                 {[...ideas]
-                  .filter((i) => combinedScore(i) !== null)
-                  .sort((a, b) => (combinedScore(b) ?? 0) - (combinedScore(a) ?? 0))
-                  .slice(0, 8)
-                  .map((idea) => (
-                    <IdeaCard key={idea.id} idea={idea} phase={phase}
-                      existingGroups={existingGroups}
-                      allIdeas={activeSession.ideas} />
-                  ))}
+                  .sort((a, b) => (combinedScore(b) ?? -1) - (combinedScore(a) ?? -1))
+                  .map((idea) => {
+                    const isSelected = selectedIds.has(idea.id)
+                    return (
+                      <div key={idea.id}
+                        onClick={() => toggleSelect(idea.id)}
+                        className={`p-3 rounded-lg border cursor-pointer transition-colors ${
+                          isSelected ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-slate-800 bg-slate-800/30 hover:border-slate-700'
+                        }`}>
+                        <div className="flex items-start gap-2">
+                          {isSelected ? <CheckSquare size={14} className="text-emerald-400 shrink-0 mt-0.5" /> : <Square size={14} className="text-slate-600 shrink-0 mt-0.5" />}
+                          <p className="text-xs text-slate-300 flex-1">{idea.content}</p>
+                        </div>
+                        {idea.groupLabel && (
+                          <div className="mt-1.5 ml-6 text-[10px] text-indigo-400">{idea.groupLabel}</div>
+                        )}
+                        {idea.critiqueFlag && (
+                          <div className={`mt-1 ml-6 text-[10px] ${
+                            idea.critiqueFlag === 'kill' ? 'text-red-400' : idea.critiqueFlag === 'challenge' ? 'text-yellow-400' : 'text-emerald-400'
+                          }`}>{idea.critiqueFlag}: {idea.critiqueReason?.slice(0, 60)}</div>
+                        )}
+                      </div>
+                    )
+                  })}
               </div>
             </div>
           )}

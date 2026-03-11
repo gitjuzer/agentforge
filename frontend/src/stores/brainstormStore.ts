@@ -15,7 +15,9 @@ import {
   evaluateIdea,
   aiEvaluateSession,
   synthesizeSession,
+  convertIdeasToTasks,
 } from '@/utils/api'
+import type { ConvertResult } from '@/utils/api'
 
 const PHASE_ORDER = ['frame', 'diverge', 'cluster', 'critique', 'evaluate', 'synthesize', 'done']
 
@@ -41,6 +43,7 @@ interface BrainstormState {
   evaluateIdea: (ideaId: string, scores: { impact: number; feasibility: number; novelty: number }) => Promise<void>
   aiEvaluate: () => Promise<void>
   synthesize: () => Promise<void>
+  convertIdeas: (ideaIds: string[], sprintId?: string, defaultPriority?: number) => Promise<ConvertResult | null>
 }
 
 export const useBrainstormStore = create<BrainstormState>((set, get) => ({
@@ -266,6 +269,20 @@ export const useBrainstormStore = create<BrainstormState>((set, get) => ({
       }))
     } catch (e) {
       set({ isGenerating: false, error: String(e) })
+    }
+  },
+
+  convertIdeas: async (ideaIds: string[], sprintId?: string, defaultPriority?: number) => {
+    const { activeSession } = get()
+    if (!activeSession) return null
+    set({ isGenerating: true, error: null })
+    try {
+      const result = await convertIdeasToTasks(activeSession.id, ideaIds, sprintId, defaultPriority)
+      set({ isGenerating: false })
+      return result
+    } catch (e) {
+      set({ isGenerating: false, error: String(e) })
+      return null
     }
   },
 }))

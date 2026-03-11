@@ -701,6 +701,24 @@ export async function critiqueSession(sessionId: string): Promise<CritiqueResult
   return post<CritiqueResult>(`/brainstorm/${sessionId}/critique`);
 }
 
+export interface ConvertResult {
+  created: number;
+  tasks: { id: string; title: string; status: string; brainstorm_idea_id: string | null }[];
+}
+
+export async function convertIdeasToTasks(
+  sessionId: string,
+  ideaIds: string[],
+  sprintId?: string,
+  defaultPriority?: number,
+): Promise<ConvertResult> {
+  return post<ConvertResult>(`/brainstorm/${sessionId}/convert`, {
+    idea_ids: ideaIds,
+    sprint_id: sprintId,
+    default_priority: defaultPriority ?? 3,
+  });
+}
+
 export async function evaluateIdea(
   sessionId: string,
   ideaId: string,

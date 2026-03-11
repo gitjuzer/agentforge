@@ -12,6 +12,7 @@ class TaskCreate(BaseModel):
     sprint_id: UUID | None = None
     assignee: str | None = None
     parent_id: UUID | None = None
+    brainstorm_idea_id: UUID | None = None
 
 
 class TaskUpdate(BaseModel):
@@ -40,6 +41,7 @@ class TaskResponse(BaseModel):
     assignee: str | None
     model_used: str | None
     progress: int
+    brainstorm_idea_id: UUID | None = None
     subtask_total: int = 0
     subtask_done: int = 0
     created_at: datetime

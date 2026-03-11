@@ -32,6 +32,7 @@ from uuid import UUID
 
 import anthropic
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -868,6 +869,96 @@ Return ONLY the JSON array. No other text."""
     await _broadcast("synthesized", str(session.id))
     return {
         "proposals": [_serialize_idea(i) for i in new_ideas],
+    }
+
+
+# ─── Convert Ideas to Tasks ────────────────────────────────────────────────
+
+class ConvertIdeasRequest(BaseModel):
+    idea_ids: list[str]
+    sprint_id: str | None = None
+    default_priority: int = 3
+
+@router.post("/{session_id}/convert")
+async def convert_ideas_to_tasks(session_id: str, payload: ConvertIdeasRequest, db: DBSession) -> dict:
+    """Convert selected brainstorm ideas into tasks on the board.
+
+    Each idea becomes a task with:
+    - title: extracted from idea content (first sentence or bold text)
+    - description: full idea content + brainstorm lineage
+    - brainstorm_idea_id: FK back to the originating idea
+    - priority & sprint: from request payload
+    """
+    session = await _get_session(session_id, db, load_ideas=True)
+
+    idea_map = {str(idea.id): idea for idea in session.ideas}
+    selected = [idea_map[iid] for iid in payload.idea_ids if iid in idea_map]
+
+    if not selected:
+        raise HTTPException(status_code=400, detail="No valid ideas selected")
+
+    from app.models.database import Task, TaskStatus
+
+    created_tasks = []
+    for idea in selected:
+        # Extract title: use bold text if present, else first sentence
+        content = idea.content
+        title = content
+        if "**" in content:
+            # Extract text between first ** **
+            start = content.index("**") + 2
+            end = content.index("**", start)
+            title = content[start:end]
+        elif "\n" in content:
+            title = content.split("\n")[0]
+
+        # Truncate title to 255 chars
+        title = title[:255].strip()
+        if not title:
+            title = content[:100].strip()
+
+        # Build description with lineage
+        description = content
+        if idea.group_label:
+            description += f"\n\n**Cluster:** {idea.group_label}"
+        if idea.impact_score is not None:
+            description += (
+                f"\n**Scores:** Impact: {idea.impact_score:.1f} | "
+                f"Feasibility: {idea.feasibility_score:.1f} | "
+                f"Novelty: {idea.novelty_score:.1f}"
+            )
+        if idea.critique_flag:
+            description += f"\n**Critique:** {idea.critique_flag} — {idea.critique_reason or ''}"
+        description += f"\n\n*From brainstorm: \"{session.title}\"*"
+
+        task = Task(
+            title=title,
+            description=description,
+            status=TaskStatus.TODO,
+            priority=payload.default_priority,
+            sprint_id=UUID(payload.sprint_id) if payload.sprint_id else None,
+            brainstorm_idea_id=idea.id,
+        )
+        db.add(task)
+        created_tasks.append(task)
+
+    await db.commit()
+    for t in created_tasks:
+        await db.refresh(t)
+
+    await _broadcast("ideas_converted", str(session.id), task_count=len(created_tasks))
+
+    return {
+        "created": len(created_tasks),
+        "tasks": [
+            {
+                "id": str(t.id),
+                "title": t.title,
+                "status": t.status.value if hasattr(t.status, 'value') else t.status,
+                "brainstorm_idea_id": str(t.brainstorm_idea_id) if t.brainstorm_idea_id else None,
+            }
+            for t in created_tasks
+        ],
     }
 
 
