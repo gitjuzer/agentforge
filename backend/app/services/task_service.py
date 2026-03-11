@@ -40,7 +40,7 @@ VALID_TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
     TaskStatus.TODO:        {TaskStatus.IN_PROGRESS, TaskStatus.BACKLOG},
     TaskStatus.IN_PROGRESS: {TaskStatus.REVIEW, TaskStatus.TODO, TaskStatus.BACKLOG},
     TaskStatus.REVIEW:      {TaskStatus.DONE, TaskStatus.IN_PROGRESS},
-    TaskStatus.DONE:        set(),
+    TaskStatus.DONE:        {TaskStatus.TODO, TaskStatus.IN_PROGRESS},
 }
 
 

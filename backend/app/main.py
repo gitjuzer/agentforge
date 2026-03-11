@@ -7,6 +7,7 @@ routers.
 
 from __future__ import annotations
 
+import json
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
@@ -102,7 +103,14 @@ def create_app() -> FastAPI:
         try:
             while True:
                 data = await websocket.receive_text()
-                await websocket.send_text(f"ack:{data}")
+                try:
+                    parsed = json.loads(data)
+                    if parsed.get("type") == "ping":
+                        await websocket.send_text(json.dumps({"type": "pong"}))
+                    else:
+                        await websocket.send_text(json.dumps({"type": "ack", "data": parsed}))
+                except (json.JSONDecodeError, TypeError):
+                    await websocket.send_text(json.dumps({"type": "ack", "data": data}))
         except WebSocketDisconnect:
             manager.disconnect(websocket)
 

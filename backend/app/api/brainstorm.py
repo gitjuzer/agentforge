@@ -396,7 +396,7 @@ Return ONLY the JSON array. No other text."""
                     source=IdeaSource(model_key),
                     round_number=new_round,
                     idea_type=idea_type,
-                    is_combined=(idea_type == "combine"),
+                    is_combined=False,
                     parent_idea_id=UUID(parent_id) if parent_id else None,
                 )
                 db.add(idea)

@@ -78,7 +78,7 @@ export function Dashboard() {
     : []
   const sprintDone = sprintTasks.filter((t) => t.status === 'done').length
   const sprintPct = sprintTasks.length > 0 ? Math.round((sprintDone / sprintTasks.length) * 100) : 0
-  const sprintPoints = sprintTasks.reduce((s, t) => s + t.storyPoints, 0)
+  const sprintPoints = sprintTasks.reduce((s, t) => s + (t.storyPoints ?? 0), 0)
 
   // Total done across all sprints
   const totalDone = byStatus('done')
@@ -217,7 +217,7 @@ export function Dashboard() {
               const sTasks = tasks.filter((t) => t.sprintId === sprint.id)
               const sDone = sTasks.filter((t) => t.status === 'done').length
               const sPct = sTasks.length > 0 ? Math.round((sDone / sTasks.length) * 100) : 0
-              const sPoints = sTasks.reduce((sum, t) => sum + t.storyPoints, 0)
+              const sPoints = sTasks.reduce((sum, t) => sum + (t.storyPoints ?? 0), 0)
               const statusColor = sprint.status === 'completed' ? 'bg-emerald-500'
                 : sprint.status === 'active' ? 'bg-blue-500'
                 : 'bg-slate-500'

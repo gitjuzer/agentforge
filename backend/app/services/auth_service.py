@@ -31,7 +31,7 @@ class AuthService:
             email=payload.email,
             password_hash=hash_password(payload.password),
             display_name=payload.display_name,
-            role=UserRole.DEVELOPER,
+            role=UserRole.VIEWER,
         )
         self.db.add(user)
         await self.db.commit()
@@ -71,8 +71,10 @@ class AuthService:
         if user is None:
             return None
         for key, value in kwargs.items():
-            if value is not None:
-                setattr(user, key, value if key != "role" else UserRole(value))
+            if key == "role" and value is not None:
+                setattr(user, key, UserRole(value))
+            else:
+                setattr(user, key, value)
         await self.db.commit()
         await self.db.refresh(user)
         return user

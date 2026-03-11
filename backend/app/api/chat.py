@@ -26,8 +26,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db_session
+from app.core.security import get_current_user
 from app.core.ws_manager import manager
 from app.models.chat import ChatMessage as ChatMessageDB
+from app.models.user import User
 from app.schemas.chat import ChatMessage, ChatRequest, ChatResponse, StreamChunk
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 DBSession = Annotated[AsyncSession, Depends(get_db_session)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 # ─── Persistent message schemas ──────────────────────────────────────────────
@@ -63,7 +66,7 @@ def _serialize_msg(msg: ChatMessageDB) -> dict:
 # ─── Persistent message endpoints ────────────────────────────────────────────
 
 @router.get("/messages")
-async def list_messages(db: DBSession) -> dict:
+async def list_messages(db: DBSession, current_user: CurrentUser) -> dict:
     """Return all chat messages ordered by creation time."""
     stmt = select(ChatMessageDB).order_by(ChatMessageDB.created_at.asc())
     result = await db.execute(stmt)
@@ -72,7 +75,7 @@ async def list_messages(db: DBSession) -> dict:
 
 
 @router.post("/messages", status_code=status.HTTP_201_CREATED)
-async def add_message(payload: ChatMessageCreate, db: DBSession) -> dict:
+async def add_message(payload: ChatMessageCreate, db: DBSession, current_user: CurrentUser) -> dict:
     """Add a chat message and broadcast it via WebSocket."""
     msg = ChatMessageDB(
         role=payload.role,

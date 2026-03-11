@@ -33,7 +33,14 @@ function AddUserModal({ onClose, onCreated }: {
       const resp = await register({ email, password, display_name: displayName })
       // If role isn't developer (default), update it
       if (role !== 'developer') {
-        await patch(`/users/${resp.user.id}`, { role })
+        try {
+          await patch(`/users/${resp.user.id}`, { role })
+        } catch {
+          // Role update failed — warn the admin
+          setError(`User created but role could not be set to ${role}. Please update manually.`)
+          setSaving(false)
+          return
+        }
       }
       onCreated()
       onClose()

@@ -42,6 +42,8 @@ async def update_user(
 
 @router.delete("/{user_id}", status_code=204)
 async def delete_user(user_id: UUID, admin: AdminUser, db: DBSession) -> None:
+    if user_id == admin.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot delete your own account")
     from app.services.auth_service import AuthService
     service = AuthService(db)
     if not await service.delete_user(user_id):

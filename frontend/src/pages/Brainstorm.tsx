@@ -362,6 +362,18 @@ function SessionView() {
   const [focus, setFocus] = useState('')
   const [hmwQuestions, setHmwQuestions] = useState<string[]>([])
   const [customHmw, setCustomHmw] = useState('')
+
+  useEffect(() => {
+    if (activeSession && (activeSession.phase === 'frame' || activeSession.phase === 'diverge') && hmwQuestions.length === 0) {
+      // Load frame ideas (round 0) from persisted session
+      const frameIdeas = activeSession.ideas
+        .filter((i) => i.roundNumber === 0)
+        .map((i) => i.content)
+      if (frameIdeas.length > 0) {
+        setHmwQuestions(frameIdeas)
+      }
+    }
+  }, [activeSession])
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [convertResult, setConvertResult] = useState<{ created: number; tasks: { id: string; title: string }[] } | null>(null)
 
