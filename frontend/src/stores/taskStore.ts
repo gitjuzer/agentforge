@@ -91,6 +91,7 @@ export const useTaskStore = create<TaskStore>()(
         },
 
         updateTask: async (id, updates) => {
+          const previousTasks = get().tasks
           // Optimistically update local state
           set((state) => ({
             tasks: state.tasks.map((t) =>
@@ -121,7 +122,8 @@ export const useTaskStore = create<TaskStore>()(
               ),
             }))
           } catch (err) {
-            set({ error: err instanceof Error ? err.message : 'Failed to update task' })
+            // Rollback on failure
+            set({ tasks: previousTasks, error: err instanceof Error ? err.message : 'Failed to update task' })
           }
         },
 

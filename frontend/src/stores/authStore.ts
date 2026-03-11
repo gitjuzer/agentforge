@@ -137,7 +137,9 @@ export const useAuthStore = create<AuthStore>()(
         if (!user) return false
         if (user.role === 'admin') return true
         if (user.role === 'viewer') return false
-        // developer: can edit own tasks
+        // developer: can edit unassigned, model-assigned, or own tasks
+        if (!taskAssignee) return true
+        if (['auto', 'opus', 'sonnet', 'haiku'].includes(taskAssignee)) return true
         return taskAssignee === user.id || taskAssignee === user.email
       },
     }),

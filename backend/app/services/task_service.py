@@ -90,6 +90,8 @@ class SprintResponse(BaseModel):
     start_date: datetime
     end_date: datetime
     status: SprintStatus
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 
 
 class SprintWithTasksResponse(SprintResponse):

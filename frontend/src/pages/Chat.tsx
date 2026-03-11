@@ -186,11 +186,18 @@ export function Chat() {
       if (msg.type === 'chat_message') {
         const payload = msg.payload as PersistentMessage
         setMessages((prev) => {
-          // Avoid duplicates
+          // Avoid duplicates — check both server ID and content match for local messages
           if (prev.some(m => m.id === payload.id)) return prev
+          if (payload.role === 'user' && prev.some(m => m.id.startsWith('local-') && m.content === payload.content)) {
+            // Replace local placeholder with server version
+            return prev.map(m => m.id.startsWith('local-') && m.content === payload.content ? payload : m)
+          }
           return [...prev, payload]
         })
-        setIsTyping(false)
+        // Only clear typing indicator for assistant messages
+        if (payload.role !== 'user') {
+          setIsTyping(false)
+        }
       }
     }, []),
   })
