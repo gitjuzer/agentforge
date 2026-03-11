@@ -19,6 +19,7 @@ class SessionPhase(str, enum.Enum):
     FRAME = "frame"
     DIVERGE = "diverge"
     CLUSTER = "cluster"
+    CRITIQUE = "critique"
     EVALUATE = "evaluate"
     SYNTHESIZE = "synthesize"
     DONE = "done"
@@ -51,6 +52,7 @@ class BrainstormSession(Base):
     max_rounds: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     current_round: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    critique_data: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # JSON: cluster-level critiques
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
@@ -76,6 +78,8 @@ class BrainstormIdea(Base):
     feasibility_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     novelty_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     score_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    critique_flag: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)  # kill, challenge, defend
+    critique_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     session: Mapped["BrainstormSession"] = relationship(back_populates="ideas")

@@ -489,6 +489,8 @@ interface BackendBrainstormIdea {
   group_label?: string;
   is_combined: boolean;
   parent_idea_id?: string;
+  critique_flag?: string;
+  critique_reason?: string;
   created_at: string;
 }
 
@@ -523,6 +525,8 @@ export interface BrainstormIdea {
   groupLabel?: string;
   isCombined: boolean;
   parentIdeaId?: string;
+  critiqueFlag?: string;
+  critiqueReason?: string;
   createdAt: string;
 }
 
@@ -564,6 +568,8 @@ function mapBrainstormIdea(i: BackendBrainstormIdea): BrainstormIdea {
     groupLabel: i.group_label,
     isCombined: i.is_combined,
     parentIdeaId: i.parent_idea_id,
+    critiqueFlag: i.critique_flag,
+    critiqueReason: i.critique_reason,
     createdAt: i.created_at,
   };
 }
@@ -676,6 +682,23 @@ export async function frameSession(sessionId: string): Promise<{ questions: stri
 export async function autoClusterSession(sessionId: string): Promise<BrainstormIdea[]> {
   const resp = await post<BackendBrainstormIdea[]>(`/brainstorm/${sessionId}/auto-cluster`);
   return resp.map(mapBrainstormIdea);
+}
+
+export interface CritiqueResult {
+  cluster_critiques: Record<string, {
+    reality_check: string;
+    right_tool: string;
+    opportunity_cost: string;
+    who_uses_it: string;
+    verdict: string;
+    summary: string;
+  }>;
+  idea_flags: Record<string, { flag: string; reason: string }>;
+  flagged: { kill: number; challenge: number; defend: number };
+}
+
+export async function critiqueSession(sessionId: string): Promise<CritiqueResult> {
+  return post<CritiqueResult>(`/brainstorm/${sessionId}/critique`);
 }
 
 export async function evaluateIdea(

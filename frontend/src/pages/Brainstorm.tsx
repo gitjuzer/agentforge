@@ -35,10 +35,10 @@ const SIZE_LABELS: Record<string, { label: string; desc: string }> = {
   large:  { label: 'Deep',     desc: 'Opus + Sonnet + Haiku · 5 rounds' },
 }
 
-const PHASES = ['frame', 'diverge', 'cluster', 'evaluate', 'synthesize', 'done'] as const
+const PHASES = ['frame', 'diverge', 'cluster', 'critique', 'evaluate', 'synthesize', 'done'] as const
 const PHASE_LABELS: Record<string, string> = {
   frame: 'Frame', diverge: 'Diverge', cluster: 'Cluster',
-  evaluate: 'Evaluate', synthesize: 'Synthesize', done: 'Done',
+  critique: 'Critique', evaluate: 'Evaluate', synthesize: 'Synthesize', done: 'Done',
 }
 
 const IDEA_TYPE_STYLES: Record<string, { bg: string; text: string; label: string }> = {
@@ -302,6 +302,26 @@ function IdeaCard({ idea, phase, onGroup, onEvaluate, existingGroups, allIdeas }
         </div>
       )}
 
+      {/* Critique flag */}
+      {idea.critiqueFlag && (
+        <div className={`mt-2 px-2 py-1.5 rounded text-[10px] ${
+          idea.critiqueFlag === 'kill' ? 'bg-red-500/10 border border-red-500/20' :
+          idea.critiqueFlag === 'challenge' ? 'bg-yellow-500/10 border border-yellow-500/20' :
+          'bg-emerald-500/10 border border-emerald-500/20'
+        }`}>
+          <span className={`font-semibold ${
+            idea.critiqueFlag === 'kill' ? 'text-red-400' :
+            idea.critiqueFlag === 'challenge' ? 'text-yellow-400' :
+            'text-emerald-400'
+          }`}>
+            {idea.critiqueFlag === 'kill' ? 'KILL' : idea.critiqueFlag === 'challenge' ? 'CHALLENGE' : 'DEFEND'}
+          </span>
+          {idea.critiqueReason && (
+            <span className="text-slate-400 ml-1.5">{idea.critiqueReason}</span>
+          )}
+        </div>
+      )}
+
       {/* Group label badge in non-cluster phases */}
       {phase !== 'cluster' && idea.groupLabel && (
         <div className="mt-1.5">
@@ -327,6 +347,7 @@ function SessionView() {
   const clearActive = useBrainstormStore((s) => s.clearActive)
   const frameSessionAction = useBrainstormStore((s) => s.frameSession)
   const autoCluster = useBrainstormStore((s) => s.autoCluster)
+  const critiqueIdeas = useBrainstormStore((s) => s.critiqueIdeas)
   const evaluateIdeaAction = useBrainstormStore((s) => s.evaluateIdea)
   const aiEvaluate = useBrainstormStore((s) => s.aiEvaluate)
   const synthesizeAction = useBrainstormStore((s) => s.synthesize)
@@ -611,6 +632,93 @@ function SessionView() {
             <div className="text-center py-16 text-slate-500">
               <Layers size={40} className="mx-auto mb-3 opacity-30" />
               <p>No ideas to cluster. Go back and add some ideas first.</p>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ─── Critique Phase ─── */}
+      {phase === 'critique' && (
+        <>
+          <div className="flex items-center gap-3">
+            <button onClick={critiqueIdeas} disabled={isGenerating}
+              className="btn-primary flex items-center gap-1.5">
+              {isGenerating ? (
+                <><span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />Critiquing...</>
+              ) : (
+                <><HelpCircle size={14} />Run Devil's Advocate</>
+              )}
+            </button>
+            <span className="text-xs text-slate-500">Opus challenges each idea — kills weak ones, defends strong ones</span>
+          </div>
+
+          {/* Show ideas grouped by cluster with critique flags */}
+          <div className="space-y-6">
+            {Object.entries(grouped)
+              .sort(([, a], [, b]) => b.length - a.length)
+              .map(([label, groupIdeas]) => {
+                const killed = groupIdeas.filter((i) => i.critiqueFlag === 'kill').length
+                const challenged = groupIdeas.filter((i) => i.critiqueFlag === 'challenge').length
+                const defended = groupIdeas.filter((i) => i.critiqueFlag === 'defend').length
+                return (
+                  <div key={label}>
+                    <div className="flex items-center gap-2 mb-2">
+                      <Tag size={12} className="text-indigo-400" />
+                      <span className="text-sm font-medium text-indigo-400">{label}</span>
+                      <div className="flex-1 h-px bg-slate-800" />
+                      <div className="flex gap-2 text-[10px]">
+                        {defended > 0 && <span className="text-emerald-400">{defended} defended</span>}
+                        {challenged > 0 && <span className="text-yellow-400">{challenged} challenged</span>}
+                        {killed > 0 && <span className="text-red-400">{killed} killed</span>}
+                        <span className="text-slate-600">{groupIdeas.length} total</span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {groupIdeas.map((idea) => (
+                        <IdeaCard key={idea.id} idea={idea} phase={phase}
+                          existingGroups={existingGroups}
+                          allIdeas={activeSession.ideas} />
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+
+            {ungrouped.length > 0 && (
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="text-sm font-medium text-slate-500">Ungrouped</span>
+                  <div className="flex-1 h-px bg-slate-800" />
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {ungrouped.map((idea) => (
+                    <IdeaCard key={idea.id} idea={idea} phase={phase}
+                      existingGroups={existingGroups}
+                      allIdeas={activeSession.ideas} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Summary stats if critique has been run */}
+          {ideas.some((i) => i.critiqueFlag) && (
+            <div className="card bg-slate-800/50 border-slate-700">
+              <h3 className="text-sm font-medium text-slate-300 mb-2">Critique Summary</h3>
+              <div className="grid grid-cols-3 gap-4 text-center">
+                <div>
+                  <p className="text-lg font-bold text-emerald-400">{ideas.filter((i) => i.critiqueFlag === 'defend').length}</p>
+                  <p className="text-[10px] text-slate-500">Defended</p>
+                </div>
+                <div>
+                  <p className="text-lg font-bold text-yellow-400">{ideas.filter((i) => i.critiqueFlag === 'challenge').length}</p>
+                  <p className="text-[10px] text-slate-500">Challenged</p>
+                </div>
+                <div>
+                  <p className="text-lg font-bold text-red-400">{ideas.filter((i) => i.critiqueFlag === 'kill').length}</p>
+                  <p className="text-[10px] text-slate-500">Killed</p>
+                </div>
+              </div>
             </div>
           )}
         </>

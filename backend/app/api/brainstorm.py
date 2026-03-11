@@ -76,7 +76,7 @@ MODEL_ROLES = {
     "haiku": "You are a rapid ideator. Diverse, creative, unexpected angles and connections.",
 }
 
-PHASE_ORDER = ["frame", "diverge", "cluster", "evaluate", "synthesize", "done"]
+PHASE_ORDER = ["frame", "diverge", "cluster", "critique", "evaluate", "synthesize", "done"]
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -94,6 +94,7 @@ def _serialize_session(session: BrainstormSession, idea_count: int = 0) -> dict:
         "max_rounds": session.max_rounds,
         "current_round": session.current_round,
         "created_by": session.created_by,
+        "critique_data": json.loads(session.critique_data) if getattr(session, "critique_data", None) else None,
         "created_at": session.created_at.isoformat() if session.created_at else "",
         "updated_at": session.updated_at.isoformat() if session.updated_at else "",
         "idea_count": idea_count,
@@ -118,6 +119,8 @@ def _serialize_idea(idea: BrainstormIdea) -> dict:
         "feasibility_score": getattr(idea, "feasibility_score", None),
         "novelty_score": getattr(idea, "novelty_score", None),
         "score_count": getattr(idea, "score_count", 0) or 0,
+        "critique_flag": getattr(idea, "critique_flag", None),
+        "critique_reason": getattr(idea, "critique_reason", None),
         "created_at": idea.created_at.isoformat() if idea.created_at else "",
     }
 
@@ -483,6 +486,136 @@ async def update_idea(session_id: str, idea_id: str, payload: IdeaGroupRequest, 
     await db.refresh(idea)
     await _broadcast("idea_grouped", session_id)
     return _serialize_idea(idea)
+
+
+# ─── Critique Phase ────────────────────────────────────────────────────────
+
+@router.post("/{session_id}/critique")
+async def critique_ideas(session_id: str, db: DBSession) -> dict:
+    """Opus acts as devil's advocate, challenging each cluster of ideas.
+
+    For each cluster, the critic asks:
+    - Does this solve a REAL problem or an imagined one?
+    - Does this belong in THIS system or does another tool do it better?
+    - What's the opportunity cost of building this?
+    - Who specifically would use this and when?
+    - What's the strongest argument AGAINST this idea?
+
+    Returns critique per cluster + adjusted idea annotations (flagged as
+    "challenged", "defended", or "killed").
+    """
+    session = await _get_session(session_id, db, load_ideas=True)
+    if session.phase != SessionPhase.CRITIQUE:
+        raise HTTPException(status_code=400, detail="Session is not in critique phase")
+
+    ideas = [i for i in session.ideas if not i.is_combined]
+    if not ideas:
+        raise HTTPException(status_code=400, detail="No ideas to critique")
+
+    # Group ideas by cluster
+    clusters: dict[str, list] = {}
+    for idea in ideas:
+        label = idea.group_label or "Unclustered"
+        if label not in clusters:
+            clusters[label] = []
+        clusters[label].append(idea)
+
+    # Build the critique prompt with ALL clusters
+    cluster_text = ""
+    for label, cluster_ideas in clusters.items():
+        ideas_in_cluster = "\n".join(
+            f"  - [{str(idea.id)[:8]}] {idea.content}" for idea in cluster_ideas
+        )
+        cluster_text += f"\n**{label}** ({len(cluster_ideas)} ideas):\n{ideas_in_cluster}\n"
+
+    system = (
+        "You are a ruthless devil's advocate and critical thinker. Your job is to "
+        "challenge brainstorming ideas BEFORE they get scored and prioritized. "
+        "You prevent teams from wasting time on ideas that sound good but are wrong, "
+        "unnecessary, or better solved by existing tools. Be specific and constructive — "
+        "don't just say 'bad idea', explain exactly WHY it's flawed and what should "
+        "replace it. If an idea IS genuinely good, say so and explain why it survives scrutiny."
+    )
+
+    prompt = f"""Topic: {session.topic}
+{f"Context: {session.context}" if session.context else ""}
+
+Here are the clustered brainstorming ideas to critique:
+{cluster_text}
+
+For EACH cluster, provide a critical review answering:
+1. **Reality check**: Does this solve a real problem that actual users face daily, or is it a solution looking for a problem?
+2. **Right tool?**: Does this belong in THIS system, or does an existing tool (IDE, GitHub, Jira, etc.) already do it better?
+3. **Opportunity cost**: What are we NOT building while we build this? Is it worth the trade-off?
+4. **Who uses it?**: Name the specific user and scenario. If you can't, it's probably not needed.
+5. **Kill or keep**: Should this cluster survive? If partial, which specific ideas should be killed vs kept?
+
+Also flag individual ideas:
+- "kill": This idea should be dropped (explain why in 1 sentence)
+- "challenge": This idea has merit but needs rethinking (explain the flaw)
+- "defend": This idea survives scrutiny (explain why it's genuinely valuable)
+
+Return a JSON object:
+{{
+  "cluster_critiques": {{
+    "Cluster Name": {{
+      "reality_check": "...",
+      "right_tool": "...",
+      "opportunity_cost": "...",
+      "who_uses_it": "...",
+      "verdict": "kill | rethink | keep",
+      "summary": "1-sentence verdict"
+    }}
+  }},
+  "idea_flags": {{
+    "idea_id_prefix": {{
+      "flag": "kill | challenge | defend",
+      "reason": "1-sentence explanation"
+    }}
+  }}
+}}
+
+Be genuinely critical. A good critique session kills 20-40% of ideas.
+Return ONLY the JSON object."""
+
+    try:
+        text = await _call_model("opus", system, prompt, max_tokens=4000)
+        text = _strip_codeblock(text)
+        critique = json.loads(text)
+        if not isinstance(critique, dict):
+            raise ValueError("Expected JSON object")
+    except Exception as e:
+        logger.error(f"Critique failed: {e}")
+        raise HTTPException(status_code=500, detail=f"AI critique failed: {e}")
+
+    cluster_critiques = critique.get("cluster_critiques", {})
+    idea_flags = critique.get("idea_flags", {})
+
+    # Store cluster-level critiques on the session
+    session.critique_data = json.dumps(cluster_critiques)
+
+    # Store per-idea critique flag + reason on each idea
+    flagged_count = {"kill": 0, "challenge": 0, "defend": 0}
+    idea_map = {str(idea.id)[:8]: idea for idea in ideas}
+    for idea_prefix, flag_data in idea_flags.items():
+        if not isinstance(flag_data, dict):
+            continue
+        flag = flag_data.get("flag", "")
+        reason = flag_data.get("reason", "")
+        if idea_prefix in idea_map and flag in ("kill", "challenge", "defend"):
+            idea = idea_map[idea_prefix]
+            idea.critique_flag = flag
+            idea.critique_reason = reason
+            flagged_count[flag] += 1
+
+    await db.commit()
+    await _broadcast("ideas_critiqued", str(session.id))
+
+    return {
+        "cluster_critiques": cluster_critiques,
+        "idea_flags": idea_flags,
+        "flagged": flagged_count,
+    }
 
 
 # ─── Evaluate Phase ─────────────────────────────────────────────────────────

@@ -11,12 +11,13 @@ import {
   deleteBrainstormSession,
   frameSession,
   autoClusterSession,
+  critiqueSession,
   evaluateIdea,
   aiEvaluateSession,
   synthesizeSession,
 } from '@/utils/api'
 
-const PHASE_ORDER = ['frame', 'diverge', 'cluster', 'evaluate', 'synthesize', 'done']
+const PHASE_ORDER = ['frame', 'diverge', 'cluster', 'critique', 'evaluate', 'synthesize', 'done']
 
 interface BrainstormState {
   sessions: BrainstormSession[]
@@ -36,6 +37,7 @@ interface BrainstormState {
   clearActive: () => void
   frameSession: () => Promise<string[]>
   autoCluster: () => Promise<void>
+  critiqueIdeas: () => Promise<void>
   evaluateIdea: (ideaId: string, scores: { impact: number; feasibility: number; novelty: number }) => Promise<void>
   aiEvaluate: () => Promise<void>
   synthesize: () => Promise<void>
@@ -189,6 +191,20 @@ export const useBrainstormStore = create<BrainstormState>((set, get) => ({
             }
           : null,
       }))
+    } catch (e) {
+      set({ isGenerating: false, error: String(e) })
+    }
+  },
+
+  critiqueIdeas: async () => {
+    const { activeSession } = get()
+    if (!activeSession) return
+    set({ isGenerating: true, error: null })
+    try {
+      await critiqueSession(activeSession.id)
+      // Reload session to get updated critique flags on ideas
+      const session = await getBrainstormSession(activeSession.id)
+      set({ isGenerating: false, activeSession: session })
     } catch (e) {
       set({ isGenerating: false, error: String(e) })
     }
