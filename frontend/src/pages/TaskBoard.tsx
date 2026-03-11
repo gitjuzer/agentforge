@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Plus, Filter, Search, X, ChevronDown } from 'lucide-react'
 import { TaskCard } from '@/components/TaskCard'
 import { useTaskStore } from '@/stores/taskStore'
+import { useSprintStore } from '@/stores/sprintStore'
 import type { Task, TaskStatus, TaskPriority, ModelName } from '@/types'
 
 // ─── Column config ─────────────────────────────────────────────────────────────
@@ -298,6 +299,8 @@ export function TaskBoard() {
   const filters = useTaskStore((s) => s.filters)
   const setFilters = useTaskStore((s) => s.setFilters)
   const clearFilters = useTaskStore((s) => s.clearFilters)
+  const sprints = useSprintStore((s) => s.sprints)
+  const activeSprint = sprints.find((s) => s.status === 'active')
   const [addModal, setAddModal] = useState<TaskStatus | null>(null)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [showFilters, setShowFilters] = useState(false)
@@ -328,7 +331,7 @@ export function TaskBoard() {
       <div className="flex flex-col md:flex-row md:items-center gap-3 px-4 md:px-6 py-3 md:py-4 border-b border-slate-700/80 bg-slate-900/80 backdrop-blur-sm">
         <div className="pl-10 md:pl-0">
           <h1 className="text-lg md:text-xl font-bold text-slate-100">Task Board</h1>
-          <p className="text-xs text-slate-500">Sprint 1 · Drag cards to update status</p>
+          <p className="text-xs text-slate-500">{activeSprint ? activeSprint.name : 'No active sprint'} · Drag cards to update status</p>
         </div>
 
         <div className="md:ml-auto flex items-center gap-2 flex-wrap">

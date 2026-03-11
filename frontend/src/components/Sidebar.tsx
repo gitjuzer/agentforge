@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
+import { useTaskStore } from '@/stores/taskStore'
 
 interface NavItem {
   label: string
@@ -24,20 +25,23 @@ interface NavItem {
   badge?: string
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { label: 'Dashboard',  to: '/',         icon: LayoutDashboard },
-  { label: 'Tasks',      to: '/tasks',    icon: KanbanSquare,   badge: '8' },
-  { label: 'Sprints',    to: '/sprints',  icon: Milestone },
-  { label: 'Brainstorm', to: '/brainstorm', icon: Lightbulb },
-  { label: 'Chat',       to: '/chat',     icon: MessageSquare },
-  { label: 'Metrics',    to: '/metrics',  icon: BarChart3 },
-  { label: 'Users',      to: '/users',    icon: Users },
-  { label: 'Settings',   to: '/settings', icon: Settings },
-]
-
 export function Sidebar() {
   const { user, logout } = useAuthStore()
+  const tasks = useTaskStore((s) => s.tasks)
   const [mobileOpen, setMobileOpen] = useState(false)
+
+  const activeTaskCount = tasks.filter((t) => t.status !== 'done').length
+
+  const NAV_ITEMS: NavItem[] = [
+    { label: 'Dashboard',  to: '/',           icon: LayoutDashboard },
+    { label: 'Tasks',      to: '/tasks',       icon: KanbanSquare, badge: activeTaskCount > 0 ? String(activeTaskCount) : undefined },
+    { label: 'Sprints',    to: '/sprints',     icon: Milestone },
+    { label: 'Brainstorm', to: '/brainstorm',  icon: Lightbulb },
+    { label: 'Chat',       to: '/chat',        icon: MessageSquare },
+    { label: 'Metrics',    to: '/metrics',     icon: BarChart3 },
+    ...(user?.role === 'admin' ? [{ label: 'Users', to: '/users', icon: Users }] : []),
+    { label: 'Settings',   to: '/settings',    icon: Settings },
+  ]
 
   const sidebarContent = (
     <>

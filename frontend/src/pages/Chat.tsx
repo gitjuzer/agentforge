@@ -211,6 +211,7 @@ export function Chat() {
       await postChatMessage({
         role: 'user',
         content: text,
+        model: selectedModel,
         author_id: user?.id,
         author_nickname: user?.nickname || user?.displayName || 'User',
       })

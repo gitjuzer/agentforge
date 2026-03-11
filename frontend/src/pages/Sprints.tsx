@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Milestone, CalendarDays, Target, ChevronRight } from 'lucide-react'
 import { useTaskStore } from '@/stores/taskStore'
 import { useSprintStore } from '@/stores/sprintStore'
@@ -12,6 +13,7 @@ const STATUS_STYLES: Record<string, string> = {
 }
 
 export function SprintsPage() {
+  const navigate = useNavigate()
   const tasks = useTaskStore((s) => s.tasks)
   const fetchTasks = useTaskStore((s) => s.fetchTasks)
   const sprints = useSprintStore((s) => s.sprints)
@@ -74,7 +76,7 @@ export function SprintsPage() {
                   </div>
                   {sprint.goal && <p className="text-sm text-slate-400 mt-1">{sprint.goal}</p>}
                 </div>
-                <button className="btn-ghost gap-1 text-xs">
+                <button className="btn-ghost gap-1 text-xs" onClick={() => navigate('/tasks')}>
                   View Board <ChevronRight size={12} />
                 </button>
               </div>
