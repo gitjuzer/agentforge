@@ -118,8 +118,8 @@ export function Settings() {
         setApprovalExternal(data.approvalGate.requireApprovalForExternal)
         setAutoApproveKnown(data.approvalGate.autoApproveKnownPatterns)
       })
-      .catch(() => {
-        // Non-fatal: fall back to defaults if settings API not yet available
+      .catch((err) => {
+        console.warn('Failed to load settings, using defaults:', err)
       })
       .finally(() => setLoading(false))
   }, [])

@@ -505,6 +505,8 @@ export function Metrics() {
                 <Loader2 size={12} className="animate-spin" />
               ) : calibrateStatus === 'success' ? (
                 <CheckCircle2 size={12} />
+              ) : calibrateStatus === 'error' ? (
+                <AlertTriangle size={12} />
               ) : null}
               {calibrating ? 'Calibrating…' : calibrateStatus === 'success' ? 'Calibrated!' : calibrateStatus === 'error' ? 'Failed' : 'Calibrate Skills'}
             </button>

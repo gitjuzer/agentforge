@@ -1017,6 +1017,11 @@ export async function saveSettings(data: AppSettingsData): Promise<AppSettingsDa
     headers: getAuthHeaders(),
     body: JSON.stringify(data),
   });
+  if (response.status === 401) {
+    localStorage.removeItem('agentforge-auth-token');
+    window.location.href = '/login';
+    throw new ApiError(401, 'Unauthorized', 'Session expired');
+  }
   if (!response.ok) throw new ApiError(response.status, response.statusText, 'Save failed');
   return response.json();
 }
