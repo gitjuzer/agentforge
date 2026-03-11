@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Milestone, CalendarDays, Target, ChevronRight } from 'lucide-react'
+import { Milestone, CalendarDays, Target, ChevronRight, X, Play, CheckCircle } from 'lucide-react'
 import { useTaskStore } from '@/stores/taskStore'
 import { useSprintStore } from '@/stores/sprintStore'
 
@@ -12,6 +12,95 @@ const STATUS_STYLES: Record<string, string> = {
   done:      'badge-green',
 }
 
+// ─── Create Sprint Modal ──────────────────────────────────────────────────────
+
+function CreateSprintModal({ onClose }: { onClose: () => void }) {
+  const createSprint = useSprintStore((s) => s.createSprint)
+  const [name, setName] = useState('')
+  const [goal, setGoal] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const handleSave = async () => {
+    if (!name.trim()) return
+    setSaving(true)
+    await createSprint({
+      name: name.trim(),
+      description: goal.trim() || undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+    })
+    setSaving(false)
+    onClose()
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in">
+      <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="text-base font-semibold text-slate-100">New Sprint</h2>
+          <button onClick={onClose} className="btn-ghost p-1.5"><X size={16} /></button>
+        </div>
+
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1.5">Sprint Name</label>
+            <input
+              autoFocus
+              className="input-field"
+              placeholder="e.g. Sprint 4"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSave()}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1.5">Goal</label>
+            <input
+              className="input-field"
+              placeholder="What is the sprint goal?"
+              value={goal}
+              onChange={(e) => setGoal(e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">Start Date</label>
+              <input
+                type="date"
+                className="input-field text-xs"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">End Date</label>
+              <input
+                type="date"
+                className="input-field text-xs"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex gap-2 mt-6">
+          <button onClick={handleSave} disabled={saving} className="btn-primary flex-1">
+            {saving ? 'Creating...' : 'Create Sprint'}
+          </button>
+          <button onClick={onClose} className="btn-secondary">Cancel</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
 export function SprintsPage() {
   const navigate = useNavigate()
   const tasks = useTaskStore((s) => s.tasks)
@@ -20,6 +109,10 @@ export function SprintsPage() {
   const isLoading = useSprintStore((s) => s.isLoading)
   const error = useSprintStore((s) => s.error)
   const fetchSprints = useSprintStore((s) => s.fetchSprints)
+  const startSprintAction = useSprintStore((s) => s.startSprint)
+  const completeSprintAction = useSprintStore((s) => s.completeSprint)
+
+  const [showCreate, setShowCreate] = useState(false)
 
   useEffect(() => {
     fetchSprints()
@@ -50,7 +143,7 @@ export function SprintsPage() {
           <h1 className="text-xl md:text-2xl font-bold text-slate-100">Sprints</h1>
           <p className="text-sm text-slate-400 mt-0.5">Roadmap and sprint planning</p>
         </div>
-        <button className="btn-primary gap-2">
+        <button className="btn-primary gap-2" onClick={() => setShowCreate(true)}>
           <Milestone size={15} />
           New Sprint
         </button>
@@ -76,9 +169,29 @@ export function SprintsPage() {
                   </div>
                   {sprint.goal && <p className="text-sm text-slate-400 mt-1">{sprint.goal}</p>}
                 </div>
-                <button className="btn-ghost gap-1 text-xs" onClick={() => navigate('/tasks')}>
-                  View Board <ChevronRight size={12} />
-                </button>
+                <div className="flex items-center gap-2">
+                  {sprint.status === 'planning' && (
+                    <button
+                      className="btn-ghost gap-1 text-xs text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
+                      onClick={() => startSprintAction(sprint.id)}
+                    >
+                      <Play size={12} />
+                      Start Sprint
+                    </button>
+                  )}
+                  {sprint.status === 'active' && (
+                    <button
+                      className="btn-ghost gap-1 text-xs text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
+                      onClick={() => completeSprintAction(sprint.id)}
+                    >
+                      <CheckCircle size={12} />
+                      Complete Sprint
+                    </button>
+                  )}
+                  <button className="btn-ghost gap-1 text-xs" onClick={() => navigate('/tasks')}>
+                    View Board <ChevronRight size={12} />
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-4 gap-3">
@@ -137,6 +250,8 @@ export function SprintsPage() {
           </div>
         )}
       </div>
+
+      {showCreate && <CreateSprintModal onClose={() => setShowCreate(false)} />}
     </div>
   )
 }

@@ -305,7 +305,35 @@ export async function fetchSprints(): Promise<Sprint[]> {
 }
 
 export async function createSprint(data: SprintData): Promise<Sprint> {
-  return post<Sprint>('/sprints', data);
+  const payload = {
+    name: data.name,
+    goal: data.description || '',
+    start_date: data.startDate,
+    end_date: data.endDate,
+  };
+  const raw = await post<BackendSprint>('/sprints/', payload);
+  return mapSprint(raw);
+}
+
+export async function updateSprint(id: string, data: Partial<SprintData>): Promise<Sprint> {
+  // Backend expects snake_case
+  const payload: Record<string, unknown> = {};
+  if (data.name !== undefined) payload.name = data.name;
+  if (data.description !== undefined) payload.goal = data.description;
+  if (data.startDate !== undefined) payload.start_date = data.startDate;
+  if (data.endDate !== undefined) payload.end_date = data.endDate;
+  const raw = await patch<BackendSprint>(`/sprints/${id}`, payload);
+  return mapSprint(raw);
+}
+
+export async function startSprint(id: string): Promise<Sprint> {
+  const raw = await post<BackendSprint>(`/sprints/${id}/start`, {});
+  return mapSprint(raw);
+}
+
+export async function completeSprint(id: string): Promise<Sprint> {
+  const raw = await post<BackendSprint>(`/sprints/${id}/complete`, {});
+  return mapSprint(raw);
 }
 
 /**

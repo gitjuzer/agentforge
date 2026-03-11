@@ -32,10 +32,12 @@ function AddTaskModal({
   onClose: () => void
 }) {
   const createTask = useTaskStore((s) => s.createTask)
+  const sprints = useSprintStore((s) => s.sprints)
   const [title, setTitle] = useState('')
   const [priority, setPriority] = useState<TaskPriority>('medium')
   const [model, setModel] = useState<ModelName>('auto')
   const [points, setPoints] = useState(2)
+  const [sprintId, setSprintId] = useState<string>('')
 
   const handleSave = async () => {
     if (!title.trim()) return
@@ -45,6 +47,7 @@ function AddTaskModal({
       priority,
       storyPoints: points,
       assignee: model,
+      sprintId: sprintId || undefined,
     })
     onClose()
   }
@@ -100,11 +103,26 @@ function AddTaskModal({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1.5">Status</label>
-            <select className="select-field text-xs" defaultValue={defaultStatus} disabled>
-              {COLUMNS.map((c) => <option key={c.status} value={c.status}>{c.label}</option>)}
-            </select>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">Status</label>
+              <select className="select-field text-xs" defaultValue={defaultStatus} disabled>
+                {COLUMNS.map((c) => <option key={c.status} value={c.status}>{c.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">Sprint</label>
+              <select
+                className="select-field text-xs"
+                value={sprintId}
+                onChange={(e) => setSprintId(e.target.value)}
+              >
+                <option value="">No Sprint</option>
+                {sprints.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -300,6 +318,7 @@ export function TaskBoard() {
   const setFilters = useTaskStore((s) => s.setFilters)
   const clearFilters = useTaskStore((s) => s.clearFilters)
   const sprints = useSprintStore((s) => s.sprints)
+  const fetchSprints = useSprintStore((s) => s.fetchSprints)
   const activeSprint = sprints.find((s) => s.status === 'active')
   const [addModal, setAddModal] = useState<TaskStatus | null>(null)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
@@ -307,6 +326,7 @@ export function TaskBoard() {
 
   useEffect(() => {
     fetchTasks()
+    fetchSprints()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -377,7 +397,7 @@ export function TaskBoard() {
 
       {/* Filter bar */}
       {showFilters && (
-        <div className="flex items-center gap-4 px-6 py-3 bg-slate-800/60 border-b border-slate-700/60 text-sm">
+        <div className="flex flex-wrap items-center gap-4 px-6 py-3 bg-slate-800/60 border-b border-slate-700/60 text-sm">
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-500 font-medium">Priority:</span>
             {(['low','medium','high','critical'] as TaskPriority[]).map((p) => (
@@ -415,6 +435,19 @@ export function TaskBoard() {
                 {m}
               </button>
             ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-500 font-medium">Sprint:</span>
+            <select
+              className="select-field text-xs h-7 py-0"
+              value={filters.sprintId ?? ''}
+              onChange={(e) => setFilters({ sprintId: e.target.value || undefined })}
+            >
+              <option value="">All Sprints</option>
+              {sprints.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
           </div>
         </div>
       )}
