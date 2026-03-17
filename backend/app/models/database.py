@@ -150,3 +150,5 @@ from app.models.agent_heartbeat import AgentHeartbeat  # noqa: F401
 from app.models.observation import AgentObservation  # noqa: F401
 # Register AppSettings model
 from app.models.settings import AppSettings  # noqa: F401
+# Register AgentPersona model
+from app.models.personas import AgentPersona, PersonaRole  # noqa: F401

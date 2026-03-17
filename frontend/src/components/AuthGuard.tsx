@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -7,12 +6,12 @@ interface AuthGuardProps {
 }
 
 export function AuthGuard({ children }: AuthGuardProps) {
-  const { isAuthenticated, isLoading, checkAuth } = useAuthStore()
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  const isLoading = useAuthStore((s) => s.isLoading)
   const location = useLocation()
 
-  useEffect(() => {
-    checkAuth()
-  }, [checkAuth])
+  // App.tsx already calls checkAuth() on mount — no need to call it again here.
+  // Calling it here caused a re-render loop (isLoading toggling).
 
   if (isLoading) {
     return (

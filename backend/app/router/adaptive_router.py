@@ -75,6 +75,8 @@ class RoutingDecision:
     reasoning: str
     estimated_cost: float
     fallback_chain: List[ModelTier]
+    is_swarm: bool = False
+    swarm_personas: List[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -596,6 +598,15 @@ async def route_task(
     # 1. Score complexity
     complexity = _scorer.score(description, dependencies=dependencies)
 
+    is_swarm = False
+    swarm_personas = []
+    if complexity >= 8.0 or task_type.lower() in ("architecture", "design", "planning"):
+        is_swarm = True
+        swarm_personas = ["feature_developer", "qa_tester", "security_auditor"]
+        swarm_reasoning = "High complexity/Architecture task -> Swarm dispatched. "
+    else:
+        swarm_reasoning = ""
+
     # 2. Select model
     selector = ModelSelector(db_session)
     model, reasoning = await selector.select(task_type, complexity, constraints)
@@ -635,9 +646,11 @@ async def route_task(
     return RoutingDecision(
         selected_model=model,
         complexity_score=complexity,
-        reasoning=reasoning,
+        reasoning=swarm_reasoning + reasoning,
         estimated_cost=estimated_cost,
         fallback_chain=fallback_chain,
+        is_swarm=is_swarm,
+        swarm_personas=swarm_personas,
     )
 
 

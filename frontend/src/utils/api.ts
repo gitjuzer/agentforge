@@ -41,7 +41,8 @@ export async function get<T>(path: string): Promise<T> {
 
   if (response.status === 401 && !path.startsWith('/auth/')) {
     localStorage.removeItem('agentforge-auth-token');
-    window.location.href = '/login';
+    // Don't use window.location.href — it causes a full page reload loop.
+    // AuthGuard will detect isAuthenticated=false and redirect to /login.
     throw new ApiError(401, 'Unauthorized', 'Session expired');
   }
 
@@ -68,7 +69,6 @@ export async function post<T>(path: string, body?: unknown): Promise<T> {
 
   if (response.status === 401 && !path.startsWith('/auth/')) {
     localStorage.removeItem('agentforge-auth-token');
-    window.location.href = '/login';
     throw new ApiError(401, 'Unauthorized', 'Session expired');
   }
 
@@ -95,7 +95,6 @@ export async function patch<T>(path: string, body?: unknown): Promise<T> {
 
   if (response.status === 401 && !path.startsWith('/auth/')) {
     localStorage.removeItem('agentforge-auth-token');
-    window.location.href = '/login';
     throw new ApiError(401, 'Unauthorized', 'Session expired');
   }
 
@@ -121,7 +120,6 @@ export async function del(path: string): Promise<void> {
 
   if (response.status === 401 && !path.startsWith('/auth/')) {
     localStorage.removeItem('agentforge-auth-token');
-    window.location.href = '/login';
     throw new ApiError(401, 'Unauthorized', 'Session expired');
   }
 
@@ -1056,7 +1054,6 @@ export async function saveSettings(data: AppSettingsData): Promise<AppSettingsDa
   });
   if (response.status === 401) {
     localStorage.removeItem('agentforge-auth-token');
-    window.location.href = '/login';
     throw new ApiError(401, 'Unauthorized', 'Session expired');
   }
   if (!response.ok) throw new ApiError(response.status, response.statusText, 'Save failed');

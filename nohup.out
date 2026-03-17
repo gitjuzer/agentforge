@@ -1,0 +1,130 @@
+Starting backend on :3001...
+Starting frontend on :3000...
+AgentForge running — backend :3001, frontend :3000
+
+  VITE v6.4.1  ready in 175 ms
+
+  ➜  Local:   http://localhost:3000/
+  ➜  Network: http://10.1.74.142:3000/
+INFO:     Started server process [12438]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:3001 (Press CTRL+C to quit)
+INFO:     ('127.0.0.1', 44422) - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:41914 - "POST /api/auth/login HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:36156 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36190 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36168 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36166 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36174 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36202 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36208 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     connection closed
+INFO:     ('127.0.0.1', 57182) - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:57180 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57164 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41082 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41102 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41120 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41092 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41108 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41130 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41128 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41134 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41138 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37552 - "GET /api/sprints/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37562 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37572 - "GET /api/sprints/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37576 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35470 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35476 - "GET /api/auth/me HTTP/1.1" 200 OK
+6:31:17 PM [vite] (client) hmr update /src/App.tsx, /src/index.css, /src/components/Sidebar.tsx, /src/pages/Register.tsx, /src/components/AuthGuard.tsx, /src/pages/Login.tsx, /src/components/TaskCard.tsx
+INFO:     connection closed
+INFO:     127.0.0.1:58540 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     ('127.0.0.1', 58546) - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:58560 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58576 - "GET /api/sprints/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58590 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58608 - "GET /api/tasks/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58602 - "GET /api/sprints/ HTTP/1.1" 200 OK
+6:31:31 PM [vite] (client) hmr update /src/pages/TaskBoard.tsx, /src/index.css
+6:31:34 PM [vite] (client) hmr update /src/pages/TaskBoard.tsx, /src/index.css
+6:31:49 PM [vite] (client) hmr update /src/pages/TaskBoard.tsx, /src/index.css
+6:31:53 PM [vite] (client) hmr update /src/pages/TaskBoard.tsx, /src/index.css
+6:31:57 PM [vite] (client) hmr update /src/pages/TaskBoard.tsx, /src/index.css
+6:32:04 PM [vite] (client) hmr update /src/pages/TaskBoard.tsx, /src/index.css
+6:32:20 PM [vite] (client) hmr update /src/pages/TaskBoard.tsx, /src/index.css
+INFO:     Shutting down
+INFO:     connection closed
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [12438]
+6:32:44 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:32:46 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:32:49 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:32:55 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:33:11 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:33:38 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:34:08 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:34:32 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:35:00 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:41:33 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:41:35 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:41:38 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:41:45 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:41:49 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:41:59 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:42:52 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:42:52 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:42:54 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:42:57 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+6:43:04 PM [vite] ws proxy error:
+Error: connect ECONNREFUSED 127.0.0.1:3001
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)
+7:16:43 PM [vite] ws proxy socket error:
+Error: read ETIMEDOUT
+    at TCP.onStreamRead (node:internal/stream_base_commons:218:20)
+8:26:09 AM [vite] ws proxy socket error:
+Error: read ETIMEDOUT
+    at TCP.onStreamRead (node:internal/stream_base_commons:218:20)

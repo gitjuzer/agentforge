@@ -85,7 +85,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 const STATUS_LABELS: Record<string, string> = {
   backlog: 'Backlog',
-  todo: 'To Do',
+  todo: 'Todo',
   in_progress: 'In Progress',
   review: 'Review',
   done: 'Done',
