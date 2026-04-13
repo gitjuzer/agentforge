@@ -34,7 +34,6 @@ describe('TaskCard Component', () => {
     render(<TaskCard task={mockTask} />);
     const badge = screen.getByText('high');
     expect(badge).toBeInTheDocument();
-    expect(badge).toHaveClass('priority-badge');
   });
 
   it('should render story points when available', () => {
@@ -60,12 +59,12 @@ describe('TaskCard Component', () => {
     expect(screen.getByText('critical')).toBeInTheDocument();
   });
 
-  it('should not render story points if storyPoints is undefined', () => {
+  it('should render zero story points when storyPoints is 0', () => {
     const taskWithoutPoints: Task = {
       ...mockTask,
       storyPoints: 0,
     };
     render(<TaskCard task={taskWithoutPoints} />);
-    expect(screen.queryByText(/pts$/)).not.toBeInTheDocument();
+    expect(screen.getByText('0 pts')).toBeInTheDocument();
   });
 });

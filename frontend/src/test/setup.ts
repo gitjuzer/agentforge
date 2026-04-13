@@ -1,57 +1,33 @@
-/**
- * Vitest Setup File
- * Configures testing environment with common mocks and utilities
- */
-
+import { vi } from 'vitest'
 import '@testing-library/jest-dom';
 
-/**
- * Mock window.matchMedia
- * Required for components that use media queries
- */
+class MockMediaQueryList implements MediaQueryList {
+  matches = false
+  media: string
+  onchange: ((this: MediaQueryList, ev: MediaQueryListEvent) => unknown) | null = null
+
+  constructor(query: string) {
+    this.media = query
+  }
+
+  addListener(_callback: (this: MediaQueryList, ev: MediaQueryListEvent) => unknown): void {}
+  removeListener(_callback: (this: MediaQueryList, ev: MediaQueryListEvent) => unknown): void {}
+  addEventListener(
+    _type: string,
+    _listener: EventListenerOrEventListenerObject | null,
+    _options?: boolean | AddEventListenerOptions,
+  ): void {}
+  removeEventListener(
+    _type: string,
+    _listener: EventListenerOrEventListenerObject | null,
+    _options?: boolean | EventListenerOptions,
+  ): void {}
+  dispatchEvent(_event: Event): boolean {
+    return true
+  }
+}
+
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
-  value: vi.fn().mockImplementation((query) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  })),
+  value: vi.fn((query: string) => new MockMediaQueryList(query)),
 });
-
-/**
- * Mock IntersectionObserver
- * Required for components that use lazy loading or visibility detection
- */
-global.IntersectionObserver = vi.fn(() => ({
-  observe: vi.fn(),
-  unobserve: vi.fn(),
-  disconnect: vi.fn(),
-  root: null,
-  rootMargin: '',
-  thresholds: [],
-})) as any;
-
-/**
- * Mock WebSocket
- * Required for real-time communication features
- */
-global.WebSocket = vi.fn(() => ({
-  addEventListener: vi.fn(),
-  removeEventListener: vi.fn(),
-  send: vi.fn(),
-  close: vi.fn(),
-  readyState: 1, // OPEN
-  url: '',
-  protocol: '',
-  bufferedAmount: 0,
-  binaryType: 'blob',
-  onopen: null,
-  onclose: null,
-  onerror: null,
-  onmessage: null,
-})) as any;
